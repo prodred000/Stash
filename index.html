@@ -153,6 +153,7 @@ svg{flex:none}
     <button class="go" id="selTagGo">Add tag</button>
     <select id="selCol" aria-label="Add selected to a collection"></select>
     <select id="selUntag" aria-label="Remove a tag from selected"></select>
+    <button id="selMerge">Merge</button>
     <button id="selAll">Select all</button>
     <button id="selDel">Remove</button>
     <button class="ic" id="selX" aria-label="Clear selection"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
@@ -200,6 +201,7 @@ svg{flex:none}
 .plate>div:first-child{border-left:0;padding-left:0}
 .plate b{font:700 19px/1.15 var(--mono);color:var(--ink);letter-spacing:-.01em;display:flex;align-items:center;gap:7px}
 .plate span{font-size:11.5px;color:var(--dim)}
+.plate .q{font-style:normal;color:var(--acc);margin-left:1px}
 .led{width:6px;height:6px;background:var(--rule2);flex:none}
 .card.playing .led,#player.on .led{background:var(--acc);animation:blink var(--beat,.43s) steps(1) infinite}
 .foot{display:flex;align-items:flex-start;gap:10px;margin-top:11px;min-height:22px}
@@ -268,6 +270,7 @@ svg{flex:none}
 .stat select{font-size:15px;cursor:pointer}.stat select option{color:#18150f;background:#f3eee4}
 .stat .big{font:500 21px var(--mono)}
 .mini{display:inline-flex;align-items:center;gap:5px;font:600 11px var(--mono);padding:4px 6px;border-radius:2px;color:var(--mut);box-shadow:inset 0 0 0 1px var(--rule2);white-space:nowrap}
+.mini svg{width:12px;height:12px}.mini:disabled{opacity:.4;cursor:default}
 .mini:hover{color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 .why{font:500 11px var(--mono);margin-top:4px;color:var(--dim)}
 .why .cam{margin:0 4px 0 0}
@@ -344,6 +347,30 @@ svg{flex:none}
 .seg button+button{border-left:1px solid var(--rule2)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .wlist{margin:10px 0}
+.mbox.wide{width:min(880px,100%)}.mbox.mid{width:min(680px,100%)}
+.dacts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.artbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.artwrap{background:var(--bg);border:1px solid var(--rule);border-radius:3px;padding:10px;display:grid;place-items:center}
+.artwrap canvas{display:block;width:100%;height:auto;max-height:52vh;object-fit:contain}
+.artwrap[data-fmt=st] canvas{width:auto;max-height:52vh}
+.dropz{display:flex;flex-direction:column;align-items:center;gap:4px;padding:26px 16px;border:1.5px dashed var(--rule2);border-radius:3px;cursor:pointer;text-align:center;transition:border-color .12s,background .12s;margin-bottom:14px}
+.dropz b{font:400 20px var(--disp);letter-spacing:-.02em}
+.dropz span{font-size:13px;color:var(--dim)}
+.dropz:hover,.dropz.over{border-color:var(--acc);background:var(--bg)}
+.dropz.busy{opacity:.6;pointer-events:none}
+.mwait{display:flex;align-items:center;gap:10px;color:var(--mut)}
+.mwait .lbl{font:600 11px var(--mono);color:var(--bg);background:var(--ink);padding:2px 6px;border-radius:2px;animation:blink .8s steps(1) infinite}
+.mhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--rule);font-size:14px;color:var(--mut)}
+.mhead b{color:var(--ink)}.mhead .mini{margin-left:auto}
+.mlist{max-height:46vh;overflow:auto}
+.mrow{display:grid;grid-template-columns:28px 1fr 86px auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--rule)}
+.mrow .mn{font:400 12px var(--mono);color:var(--dim)}
+.mrow .mi b{display:block;font:400 16px var(--disp);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow .mi span{font:400 12px var(--mono);color:var(--dim)}
+.mrow .mw{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.mrow .mw .tape{font-size:10px;padding:3px 5px 2px}
+.mrow .mp b{font:700 17px var(--mono)}
+.mrow .mp i{display:block;height:3px;background:var(--rule);margin-top:4px;position:relative}
+.mrow .mp i::after{content:'';position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--acc)}
 .upin{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px}
 .upin label,.upme label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--dim);flex:1 1 220px}
 .upin input:not([type=checkbox]),.upme input{background:transparent;border:0;border-bottom:1px solid var(--rule2);padding:7px 2px;font:400 15px var(--sans);color:var(--ink);outline:0}
@@ -424,8 +451,8 @@ body.picking #selbar{opacity:1;transform:translateX(-50%);pointer-events:auto}
   <div class="in">
     <svg class="imark" viewBox="-64 -60 128 112" width="92" height="80" aria-hidden="true"><g class="bag" fill="none" stroke="currentColor" stroke-width="5.5" stroke-linejoin="round" stroke-linecap="round"><path d="M-11 -40 L-19 -53 L-5 -46 L0 -55 L5 -46 L19 -53 L11 -40"/><path d="M-15 -37 L15 -37"/><path d="M-15 -33 C-56 -16 -60 42 -32 47 L32 47 C60 42 56 -16 15 -33"/></g><g class="bars"><rect x="-23" y="4" width="6.5" height="17" rx="1" style="--i:0"/><rect x="-12" y="-9" width="6.5" height="38" rx="1" style="--i:1"/><rect x="-1" y="-2" width="6.5" height="26" rx="1" style="--i:2"/><rect x="10" y="-13" width="6.5" height="44" rx="1" style="--i:3"/><rect x="21" y="6" width="6.5" height="13" rx="1" style="--i:4"/></g></svg>
     <h1 id="introTitle">stash</h1>
-    <p>Every beat you make, found, labeled and ready to sell. Your beats stay on your computer; nothing gets uploaded. Want the quick tour? It takes about a minute.</p>
-    <div class="acts"><button class="btn" id="introGo">Show me around</button><button class="btn ghost" id="introSkip">Skip for now</button></div>
+    <p>Every beat you make, found, labeled and ready to sell. Your beats stay on your computer; nothing gets uploaded. Want a quick tour? It takes under a minute.</p>
+    <div class="acts"><button class="btn" id="introGo">Quick tour</button><button class="btn ghost" id="introSkip">Skip for now</button></div>
   </div>
   <div class="strip" id="introStrip" aria-hidden="true"></div>
 </div>
@@ -1135,6 +1162,10 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typ
         r.auto = soundTags(r.features);
         r.learned = learnedTags(r.features, m.others || []);
         self.postMessage({ id: m.id, ok: true, r });
+      } else if (m.op === 'match') {
+        // rank beats by how close they sound to a reference (same measurements the tags use)
+        const v = vec(m.feats), list = m.others.map(o => { const w = vec(o.feats); return { id: o.id, d: +dist(v, w).toFixed(3), diff: v.map((x, i) => +Math.abs(x - w[i]).toFixed(2)), lvl: w.map(x => +x.toFixed(2)) }; }).sort((a, b) => a.d - b.d);
+        self.postMessage({ id: m.id, ok: true, r: { list, v: v.map(x => +x.toFixed(2)) } });
       } else if (m.op === 'retag') {
         self.postMessage({ id: m.id, ok: true, r: { auto: soundTags(m.feats), learned: learnedTags(m.feats, m.others || []) } });
       }
@@ -1164,6 +1195,10 @@ const ic = {
   spark: '',
   all: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/><rect x="13.5" y="13.5" width="7" height="7"/></svg>',
   inbox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 13h5l1.5 3h5l1.5-3h5"/><path d="M5.5 5h13L21 13v7H3v-7z"/></svg>',
+  art: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><rect x="3.5" y="3.5" width="17" height="17"/><path d="M3.5 16l5-5 4 4 3-3 5 5"/><circle cx="15.5" cy="8.5" r="1.5"/></svg>',
+  match: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 11v2"/><circle cx="18" cy="18" r="3"/><path d="m20.2 20.2 1.8 1.8"/></svg>',
+  split: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 4h6l4 8-4 8H4M20 4h-4M20 20h-4"/></svg>',
+  merge: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 4l8 8-8 8M20 12H12"/></svg>',
   down: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 4v12M6 10l6 6 6-6M4 20h16"/></svg>',
   up: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>',
   redo: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>'
@@ -1222,6 +1257,7 @@ function applyTheme() {
 let saveT = 0;
 function save() {
   if (S.demo || S.tourDemo || !S.desktop?.fs) return;
+  ensureCats();
   clearTimeout(saveT);
   saveT = setTimeout(async () => {
     try {
@@ -1468,11 +1504,11 @@ async function scanInto(dir) {
   toast(`Found ${groups.length} beat${groups.length > 1 ? 's' : ''}. Stash is listening to them now.`);
 }
 let dragN = 0;
-addEventListener('dragenter', e => { if (!S.web || !e.dataTransfer?.types?.includes('Files')) return; dragN++; document.body.classList.add('dropping'); });
+addEventListener('dragenter', e => { if (!S.web || !e.dataTransfer?.types?.includes('Files') || $('modal').classList.contains('open')) return; dragN++; document.body.classList.add('dropping'); });
 addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; document.body.classList.remove('dropping'); } });
 addEventListener('dragover', e => { if (S.web && e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
 addEventListener('drop', async e => {
-  if (!S.web) return; e.preventDefault(); dragN = 0; document.body.classList.remove('dropping');
+  if (!S.web || $('modal').classList.contains('open')) { e.preventDefault(); return; } e.preventDefault(); dragN = 0; document.body.classList.remove('dropping');
   const items = [...(e.dataTransfer?.items || [])].filter(i => i.kind === 'file');
   if (!items.length) return;
   if (!items[0].getAsFileSystemHandle) return toast('Use the Add beats button in this browser');
@@ -1521,6 +1557,7 @@ function visible() {
     new: (a, b) => b.added - a.added, name: (a, b) => a.name.localeCompare(b.name),
     bpm: (a, b) => (a.bpm || 999) - (b.bpm || 999), key: (a, b) => (hueOf(a.key) ?? 999) - (hueOf(b.key) ?? 999)
   }[S.sort];
+  if (S.match) return list.slice().sort((a, b) => (S.match.score.get(a.id) ?? 9) - (S.match.score.get(b.id) ?? 9));
   return list.slice().sort(by);
 }
 
@@ -1534,12 +1571,18 @@ function dial(k, size = 18) {
   return o + (k ? `<circle cx="12" cy="12" r="2.6" class="in${k.minor ? '' : ' hollow'}"/>` : '') + '</svg>';
 }
 // catalog numbers: the order beats came into the stash, like a label's release numbers
-let CAT = { n: -1, m: new Map() };
-function catNo(b, n) {
+// each beat keeps its number forever, even if others are removed, renamed or re-sorted
+function ensureCats() {
+  const L = S.lib; if (!L || S.demo || S.tourDemo) return;
+  const todo = L.beats.filter(b => !b.cat); if (!todo.length) return;
+  let next = Math.max(L.nextCat || 0, ...L.beats.map(b => b.cat || 0));
+  for (const b of todo.sort((x, y) => (x.added || 0) - (y.added || 0))) b.cat = ++next;
+  L.nextCat = next;
+}
+function catNo(b, n = 0) {
   if (/^d\d$/.test(b.id)) return 'STH-' + String(40 + n).padStart(3, '0');
-  const L = S.lib?.beats || [];
-  if (CAT.n !== L.length || !CAT.m.has(b.id)) { CAT = { n: L.length, m: new Map([...L].sort((x, y) => (x.added || 0) - (y.added || 0)).map((x, i) => [x.id, i + 1])) }; }
-  return 'STH-' + String(CAT.m.get(b.id) || 0).padStart(3, '0');
+  if (!b.cat) ensureCats();
+  return 'STH-' + String(b.cat || 0).padStart(3, '0');
 }
 // mirrored, square-cut bars; a second copy in full ink is revealed as the beat plays
 function waveSVG(peaks, n = 64) {
@@ -1552,6 +1595,7 @@ function waveSVG(peaks, n = 64) {
 const checkSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="square"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
 const pbInner = () => `<span class="pz">${ic.play}</span><span class="eqi"><i></i><i></i><i></i></span>`;
 const tapeCls = t => 'tape' + (t.src === 'you' || t.kept ? '' : ' ' + t.src);
+const unsureKey = b => b.key && b.keySrc === 'audio' && !b.keyLock && (b.keyConf ?? 1) < 0.35 && b.keyAlt;
 function cardHTML(b, n = 0, still = false) {
   const h = hueOf(b.key), playing = P.id === b.id && !A.paused, pk = S.picked.has(b.id), demo = /^d\d$/.test(b.id);
   const busy = b.status === 'queued' || b.status === 'analyzing';
@@ -1563,7 +1607,7 @@ function cardHTML(b, n = 0, still = false) {
     <div class="ch">${demo ? '' : `<button class="pick" data-pick="${b.id}" aria-pressed="${pk}" aria-label="Select ${esc(b.name)}">${pk ? checkSvg : ''}</button>`}<span class="cat">${catNo(b, n)}</span>${b.key ? `<span class="cam" title="Mixes well with beats of a nearby code">${camelot(b.key)}</span>` : ''}</div>
     <h3 title="${esc(b.name)}">${esc(b.name)}</h3>
     <div class="wv${busy ? ' listen' : ''}" style="--p:${prog}">${waveSVG(b.peaks, list ? 120 : 64)}${busy ? `<span class="lbl">${b.status === 'queued' ? 'IN LINE' : 'LISTENING'}</span>` : ''}${(b.files || []).some(f => f.kind === 'audio') && !busy ? `<button class="pb${playing ? ' on' : ''}" data-play="${b.id}" aria-label="${playing ? 'Pause' : 'Play'} ${esc(b.name)}">${pbInner()}</button>` : ''}</div>
-    <div class="plate"><div><b><i class="led"></i>${b.bpm ? Math.round(b.bpm) : '—'}</b><span>BPM</span></div><div><b>${b.key ? keyName(b.key) : '—'}</b><span>${b.key ? (b.key.minor ? 'Minor' : 'Major') : 'Key'}</span></div><div><b>${b.dur ? fmtT(b.dur) : '—'}</b><span>Length</span></div></div>
+    <div class="plate"><div><b><i class="led"></i>${b.bpm ? Math.round(b.bpm) : '—'}</b><span>BPM</span></div><div>${unsureKey(b) ? `<b title="Not sure about this key">${keyName(b.key)}<i class="q">?</i></b><span>or ${esc(b.keyAlt)}</span>` : `<b>${b.key ? keyName(b.key) : '—'}</b><span>${b.key ? (b.key.minor ? 'Minor' : 'Major') : 'Key'}</span>`}</div><div><b>${b.dur ? fmtT(b.dur) : '—'}</b><span>Length</span></div></div>
     <div class="foot"><div class="tg">${tags}</div><span class="fts">${kinds.map(esc).join(' + ')}</span></div>
   </article>`;
 }
@@ -1577,6 +1621,7 @@ function renderNav() {
   const top = Object.entries(tags).sort((a, b) => b[1] - a[1]).slice(0, 14);
   $('navs').innerHTML = `
     <button class="nav" data-go="all" aria-current="${S.view === 'all'}">${ic.all}All beats<span class="n">${L.beats.length}</span></button>
+    <button class="nav" data-act="match">${ic.match}Match a sound</button>
     <button class="nav" data-go="inbox" aria-current="${S.view === 'inbox'}">${ic.inbox}New beats${L.inbox.length ? `<span class="badge">${L.inbox.length}</span>` : '<span class="n">0</span>'}</button>
     <div class="sh">Collections<button id="newCol" aria-label="New collection">${ic.plus}</button></div>
     ${L.collections.map(c => `<button class="nav" data-go="col:${c.id}" aria-current="${S.view === 'col:' + c.id}"><span class="dot" style="background:${esc(c.color)}"></span>${esc(c.name)}<span class="n">${L.beats.filter(b => b.cols.includes(c.id)).length}</span></button>`).join('') || '<div class="hint">Group beats like "For sale" or "Favorites".</div>'}
@@ -1587,7 +1632,7 @@ function render() {
   renderNav();
   const c = $('content');
   const col = S.view.startsWith('col:') && S.lib.collections.find(x => x.id === S.view.slice(4));
-  $('title').textContent = S.view === 'inbox' ? 'New beats' : col ? col.name : S.tag ? '#' + S.tag : 'All beats';
+  $('title').textContent = S.view === 'inbox' ? 'New beats' : S.match ? 'Like “' + S.match.name + '”' : col ? col.name : S.tag ? '#' + S.tag : 'All beats';
   $('titleN').textContent = '';
   if (S.view === 'inbox') { c.innerHTML = inboxHTML(); return; }
   if (!S.lib.beats.length) { c.innerHTML = heroHTML(); return; }
@@ -1633,8 +1678,9 @@ function drawDrawer() {
   const playing = P.id === b.id && !A.paused, prog = P.id === b.id && A.duration ? (A.currentTime / A.duration * 100).toFixed(2) + '%' : '0%';
   d.innerHTML = `
     <div class="dh${h == null ? ' none' : ''}" style="--h:${h ?? 0};--beat:${b.bpm ? (60 / b.bpm).toFixed(3) : 0.5}s">
-      <div class="top"><span>${catNo(b)}</span>${b.key ? `<span class="cam">${camelot(b.key)}</span>` : ''}<span>${esc(b.files.map(kindLabel).filter((v, i, a) => a.indexOf(v) === i).join(' + '))}</span><button class="mini" data-act="upload" style="margin-left:auto">${ic.up}Upload info</button><button class="x" id="dClose" aria-label="Close" style="margin-left:6px">${ic.x}</button></div>
+      <div class="top"><span>${catNo(b)}</span>${b.key ? `<span class="cam">${camelot(b.key)}</span>` : ''}<span>${esc(b.files.map(kindLabel).filter((v, i, a) => a.indexOf(v) === i).join(' + '))}</span><button class="x" id="dClose" aria-label="Close" style="margin-left:auto">${ic.x}</button></div>
       <input class="nm" id="dName" value="${esc(b.name)}" aria-label="Beat name">
+      <div class="dacts"><button class="mini" data-act="upload">${ic.up}Upload info</button><button class="mini" data-act="art">${ic.art}Artwork</button><button class="mini" data-act="similar"${b.feats ? '' : ' disabled'}>${ic.match}Find similar</button></div>
       <div class="wv dwave" id="dWave" style="--p:${prog}">${waveSVG(b.peaks, 96)}${b.files.some(f => f.kind === 'audio') ? `<button class="pb${playing ? ' on' : ''}" data-play="${b.id}" aria-label="Play ${esc(b.name)}">${pbInner()}</button>` : ''}</div>
       <div class="dstats">
         <div class="stat"><label for="dBpm">BPM</label><div class="v"><input id="dBpm" inputmode="decimal" value="${b.bpm ?? ''}"><button class="mini" data-bpm="0.5" aria-label="Half the BPM">½</button><button class="mini" data-bpm="2" aria-label="Double the BPM">×2</button></div><div class="why">${bpmWhy}</div></div>
@@ -1655,9 +1701,10 @@ function drawDrawer() {
           ${f.kind === 'audio' && PLAYABLE.includes(f.ext) ? `<button class="ib" data-pf="${i}" aria-label="Play this file">${ic.play}</button>` : ''}
           ${S.web ? `<button class="ib" data-dl="${i}" aria-label="Download this file">${ic.down}</button>` : `${f.kind === 'project' ? `<button class="ib" data-of="${i}" aria-label="Open in your DAW">${ic.open}</button>` : ''}
           <button class="ib" data-sf="${i}" aria-label="Show in folder">${ic.folder}</button>`}
+          ${f.kind === 'audio' && b.files.filter(x => x.kind === 'audio').length > 1 ? `<button class="ib" data-split="${i}" aria-label="Make this its own beat" title="Not the same beat? Make it its own">${ic.split}</button>` : ''}
           <button class="ib" data-df="${i}" aria-label="Remove this file from the beat">${ic.x}</button></div>`).join('')}</div>
         <div class="dfoot"><button class="btn ghost" data-act="attach">${ic.plus}Attach file</button></div></div>
-      <div class="dfoot"><button class="btn" data-act="upload">${ic.up}Upload info</button><button class="btn ghost" data-act="reanalyze">${ic.redo}Listen again</button><button class="btn ghost danger" data-act="remove">Remove from Stash</button></div>
+      <div class="dfoot"><button class="btn ghost" data-act="reanalyze">${ic.redo}Listen again</button><button class="btn ghost danger" data-act="remove">Remove from Stash</button></div>
       <p class="note">Removing only takes it out of Stash. Your files stay where they are.</p>
     </div>`;
   if (S.drawnFor !== b.id || !d.classList.contains('open')) { d.classList.add('fresh'); clearTimeout(S.freshT); S.freshT = setTimeout(() => d.classList.remove('fresh'), 700); }
@@ -1710,7 +1757,7 @@ $('pwave').onclick = e => { if (!A.duration) return; const r = e.currentTarget.g
 $('pwave').onkeydown = e => { if (!A.duration) return; if (e.key === 'ArrowRight') A.currentTime += 5; if (e.key === 'ArrowLeft') A.currentTime -= 5; };
 
 // ============ modal / toast ============
-function modal(html) { $('mbox').innerHTML = html; $('modal').classList.add('open'); }
+function modal(html) { $('mbox').className = 'mbox'; $('mbox').innerHTML = html; $('modal').classList.add('open'); }
 function closeModal() { $('modal').classList.remove('open'); }
 $('modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
 let toastT = 0;
@@ -1808,6 +1855,182 @@ function settings() {
   $('setDone').onclick = closeModal;
   $('accPick').onchange = () => S.desktop?.app?.dock?.setIcon(drawIcon(st.accent)).catch(() => {});
   $('accPick').oninput = e => { st.accent = e.target.value; applyTheme(); save(); document.querySelectorAll('[data-acc]').forEach(x => x.setAttribute('aria-pressed', 'false')); };
+}
+
+// ============ match a sound: find your beats that sound like any song ============
+let mworker = null; const mwaits = {}; let mwid = 0;
+// its own worker, so a match never waits behind beats being analyzed
+const askM = (msg, transfer) => new Promise((res, rej) => {
+  if (!mworker) { mworker = new Worker(URL.createObjectURL(new Blob([$('dspSrc').textContent], { type: 'text/javascript' }))); mworker.onmessage = e => { const w = mwaits[e.data.id]; delete mwaits[e.data.id]; if (w) e.data.ok ? w.res(e.data.r) : w.rej(new Error(e.data.err)); }; }
+  const id = ++mwid; mwaits[id] = { res, rej }; mworker.postMessage({ ...msg, id }, transfer || []);
+});
+const VEC_WHY = { 0: 'same tempo', 2: 'same brightness', 5: 'same low end', 6: 'hi-hat feel', 7: 'same grit', 8: 'same width', 9: 'as melodic', 10: 'drum density', 12: '808 distortion', 13: '808 glides too', 14: 'chord color', 16: 'detuned too' };
+function matchReasons(ref, b, row) {
+  const out = [];
+  if (ref.key && b.key) { const ca = camelot(ref.key), cb = camelot(b.key); const na = parseInt(ca), nb = parseInt(cb); if (ca === cb) out.push('same key'); else if ((ca.slice(-1) === cb.slice(-1) && (Math.abs(na - nb) === 1 || Math.abs(na - nb) === 11)) || na === nb) out.push('mixes with its key'); }
+  const cands = Object.keys(VEC_WHY).map(Number).filter(i => !([13, 16].includes(i) && (row.lvl[i] < 0.1 || ref.v[i] < 0.1)));
+  cands.sort((x, y) => row.diff[x] - row.diff[y]);
+  for (const i of cands) { if (out.length >= 3 || row.diff[i] > 0.12) break; if (i === 0 && ref.bpm && b.bpm && Math.abs((ref.bpm < 100 ? ref.bpm * 2 : ref.bpm) - (b.bpm < 100 ? b.bpm * 2 : b.bpm)) > 4) continue; out.push(VEC_WHY[i]); }
+  return out;
+}
+const matchPct = d => Math.max(1, Math.min(99, Math.round(100 - (d - 0.4) * 50)));
+async function runMatch(ref) {
+  const others = S.lib.beats.filter(b => b.feats && b.id !== ref.id).map(b => ({ id: b.id, feats: b.feats }));
+  if (!others.length) return [];
+  const r = await askM({ op: 'match', feats: ref.feats, others });
+  ref.v = r.v;
+  return r.list.slice(0, 12).map(row => ({ b: S.lib.beats.find(x => x.id === row.id), pct: matchPct(row.d), why: matchReasons(ref, S.lib.beats.find(x => x.id === row.id), row), d: row.d, all: r.list }));
+}
+function matchModal(beat) {
+  document.body.classList.remove('menu');
+  if (!S.lib.beats.some(b => b.feats)) return toast('Add some beats first, then Stash can match against them');
+  modal(`<h2>Match a sound</h2><p>${beat ? `Beats that sound most like <b>${esc(beat.name)}</b>.` : 'Drop any song or beat in, and Stash finds the beats in your library that sound most like it. The file stays on your computer.'}</p>
+    ${beat ? '' : `<label class="dropz" id="mDrop"><b>Drop a song here</b><span>or click to pick one · MP3, WAV, M4A</span><input type="file" id="mFile" accept="audio/*,.mp3,.wav,.m4a,.flac,.ogg,.aif,.aiff" hidden></label>`}
+    <div id="mRes"></div><div class="mact"><button class="btn ghost" id="mClose">Close</button></div>`);
+  $('mbox').classList.add('mid'); $('mClose').onclick = closeModal;
+  const show = async ref => {
+    $('mRes').innerHTML = `<p class="mwait"><span class="lbl">LISTENING</span> Comparing with ${S.lib.beats.filter(b => b.feats).length} beats…</p>`;
+    let rows; try { rows = await runMatch(ref); } catch (e) { $('mRes').innerHTML = `<p>Couldn't compare: ${esc(e.message)}</p>`; return; }
+    S.matchRows = rows;
+    $('mRes').innerHTML = `<div class="mhead"><span>Sounds like <b>${esc(ref.name)}</b>${ref.bpm ? ` · ${Math.round(ref.bpm)} BPM` : ''}${ref.key ? ` · ${keyName(ref.key)}` : ''}</span><button class="mini" id="mLib">Sort my library by this</button></div>
+      <div class="mlist">${rows.map((m, i) => `<div class="mrow" data-mid="${m.b.id}"><span class="mn">${String(i + 1).padStart(2, '0')}</span>
+        <div class="mi"><b>${esc(m.b.name)}</b><span>${catNo(m.b)} · ${m.b.bpm ? Math.round(m.b.bpm) + ' BPM' : ''}${m.b.key ? ' · ' + keyName(m.b.key) : ''}</span><div class="mw">${m.why.map(w => `<span class="tape auto">${esc(w)}</span>`).join('')}</div></div>
+        <div class="mp"><b>${m.pct}%</b><i style="--w:${m.pct}%"></i></div>
+        <button class="ib" data-mplay="${m.b.id}" aria-label="Play ${esc(m.b.name)}">${ic.play}</button><button class="ib" data-mopen="${m.b.id}" aria-label="Open ${esc(m.b.name)}">${ic.open}</button></div>`).join('')}</div>`;
+    $('mLib').onclick = () => { S.match = { name: ref.name, score: new Map(rows[0].all.map(r => [r.id, r.d])) }; closeModal(); S.view = 'all'; S.tag = null; S.anim = true; render(); $('scroll').scrollTop = 0; };
+  };
+  $('mRes').onclick = e => { const p = e.target.closest('[data-mplay]')?.dataset.mplay, o = e.target.closest('[data-mopen]')?.dataset.mopen; if (p) play(p); if (o) { closeModal(); select(o); } };
+  if (beat) return show({ id: beat.id, name: beat.name, feats: beat.feats, bpm: beat.bpm, key: beat.key });
+  const take = async f => {
+    if (!f) return;
+    $('mDrop').classList.add('busy'); $('mDrop').querySelector('b').textContent = f.name;
+    $('mRes').innerHTML = '<p class="mwait"><span class="lbl">LISTENING</span> Listening to it…</p>';
+    try {
+      const ctx = new OfflineAudioContext(2, 1, 22050), buf = await ctx.decodeAudioData(await f.arrayBuffer());
+      const L = buf.getChannelData(0).slice(), R = buf.numberOfChannels > 1 ? buf.getChannelData(1).slice() : null;
+      const r = await askM({ op: 'analyze', L, R, sr: buf.sampleRate, name: f.name, others: [] }, R ? [L.buffer, R.buffer] : [L.buffer]);
+      show({ id: null, name: cleanName(f.name), feats: r.features, bpm: r.bpm, key: r.key });
+    } catch (e) { $('mRes').innerHTML = `<p>Couldn't read that file. Try an MP3 or WAV.</p>`; }
+    $('mDrop').classList.remove('busy');
+  };
+  $('mFile').onchange = () => take($('mFile').files[0]);
+  const z = $('mDrop');
+  z.ondragover = e => { e.preventDefault(); e.stopPropagation(); z.classList.add('over'); };
+  z.ondragleave = () => z.classList.remove('over');
+  z.ondrop = e => { e.preventDefault(); e.stopPropagation(); z.classList.remove('over'); take(e.dataTransfer.files[0]); };
+}
+
+// ============ drop kit: thumbnail / cover / story art drawn from the beat itself ============
+const ART_FMT = { yt: [1280, 720, 'YouTube'], sq: [1500, 1500, 'Square'], st: [1080, 1920, 'Story'] };
+function artLines(b) {
+  const st = S.lib.settings.upload || {}, u = b.upload || {};
+  const artists = (u.artists || '').split(/\s*(?:,|\bx\b|&|\+|\/)\s*/i).map(s => s.trim()).filter(Boolean).slice(0, 2);
+  const genre = b.tags.map(t => t.t).find(t => GENRES.includes(t));
+  const type = artists.length ? artists.map(nameCase).join(' x ') + ' type beat' : genre ? genre + ' type beat' : '';
+  return { type: type ? ((u.free ?? st.free ?? true) ? '[free] ' : '') + type : '', prod: (st.prod || '').trim() };
+}
+// break a name into at most 3 lines that fit
+function fitName(g, text, maxW, maxSize, minSize, maxH = 1e9) {
+  for (let size = maxSize; size >= minSize; size -= 4) {
+    g.font = `400 ${size}px "Archivo Black"`;
+    const words = text.split(/\s+/), lines = []; let cur = '';
+    for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width <= maxW || !cur) cur = t; else { lines.push(cur); cur = w; } }
+    lines.push(cur);
+    if (lines.length <= 3 && lines.every(l => g.measureText(l).width <= maxW) && lines.length * size * 0.98 <= maxH) return { size, lines };
+  }
+  g.font = `400 ${minSize}px "Archivo Black"`; return { size: minSize, lines: [text] };
+}
+function drawArt(cv, b, o) {
+  const [W, H] = ART_FMT[o.fmt], g = cv.getContext('2d'); cv.width = W; cv.height = H;
+  const acc = S.lib.settings.accent || '#ff4fa3', paper = o.style === 'paper';
+  const ink = paper ? '#18150f' : '#efe9dd', bg = paper ? '#ebe5d8' : '#0e0d0c', dim = paper ? '#6a6256' : '#8a8377', rule = paper ? '#cfc5b2' : '#2b2825';
+  const u = Math.min(W, H) / 720; // unit scale
+  const pad = Math.round((o.fmt === 'yt' ? 64 : 80) * u);
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  if (o.img) { // the producer's own photo, toned down so the type stays readable
+    const r = Math.max(W / o.img.width, H / o.img.height), iw = o.img.width * r, ih = o.img.height * r;
+    g.globalAlpha = paper ? 0.28 : 0.42; g.filter = 'grayscale(0.35) contrast(1.1)'; g.drawImage(o.img, (W - iw) / 2, (H - ih) / 2, iw, ih); g.filter = 'none'; g.globalAlpha = 1;
+    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, paper ? 'rgba(235,229,216,.2)' : 'rgba(14,13,12,.15)'); gr.addColorStop(1, paper ? 'rgba(235,229,216,.92)' : 'rgba(14,13,12,.92)'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  }
+  const L = artLines(b), mono = s => `400 ${Math.round(s * u)}px "Anonymous Pro"`, monoB = s => `700 ${Math.round(s * u)}px "Anonymous Pro"`;
+  // header: catalog number · producer
+  g.textBaseline = 'alphabetic'; g.fillStyle = dim; g.font = mono(22);
+  g.fillText(catNo(b) + '  ·  STASH', pad, pad + 14 * u);
+  if (o.prod && L.prod) { g.textAlign = 'right'; g.fillText('PROD. ' + L.prod.toUpperCase(), W - pad, pad + 14 * u); g.textAlign = 'left'; }
+  g.fillStyle = rule; g.fillRect(pad, pad + 32 * u, W - 2 * pad, Math.max(1, Math.round(1.5 * u)));
+  // waveform band
+  const peaks = (b.peaks?.length ? b.peaks : Array.from({ length: 160 }, (_, i) => 0.3 + 0.5 * Math.abs(Math.sin(i * 0.4)))).slice();
+  const waveH = (o.fmt === 'st' ? 300 : o.fmt === 'sq' ? 220 : 150) * u, waveY = o.fmt === 'st' ? H * 0.56 : H - pad - 92 * u - waveH;
+  const n = o.fmt === 'yt' ? 120 : 96, bw = (W - 2 * pad) / n;
+  for (let i = 0; i < n; i++) {
+    const v = peaks[Math.floor(i / n * peaks.length)] || 0.1, h = Math.max(2 * u, v * waveH);
+    g.fillStyle = i / n < 0.38 ? acc : (paper ? 'rgba(24,21,15,.28)' : 'rgba(239,233,221,.22)');
+    g.fillRect(pad + i * bw + bw * 0.18, waveY + (waveH - h) / 2, bw * 0.64, h);
+  }
+  g.fillStyle = ink; g.fillRect(pad + (W - 2 * pad) * 0.38 - u, waveY - 10 * u, 2.5 * u, waveH + 20 * u); // playhead
+  // spec plate
+  const py = H - pad - 56 * u, cells = [[b.bpm ? String(Math.round(b.bpm)) : '—', 'BPM'], [b.key ? keyName(b.key) : '—', b.key ? (b.key.minor ? 'MINOR' : 'MAJOR') : 'KEY'], [b.key ? camelot(b.key) : '—', 'CAMELOT']];
+  g.fillStyle = rule; g.fillRect(pad, py - 18 * u, W - 2 * pad, Math.max(1, 1.5 * u)); g.fillRect(pad, py + 74 * u - 18 * u, W - 2 * pad, Math.max(1, 1.5 * u));
+  const cw = (W - 2 * pad) / 3;
+  cells.forEach(([v, l], i) => {
+    const x = pad + i * cw + (i ? 22 * u : 0);
+    if (i) { g.fillStyle = rule; g.fillRect(pad + i * cw, py - 18 * u, Math.max(1, 1.5 * u), 56 * u); }
+    g.fillStyle = ink; g.font = monoB(34); g.fillText(v, x, py + 18 * u);
+    g.fillStyle = dim; g.font = mono(15); g.fillText(l, x, py + 40 * u);
+  });
+  // title block
+  const topY = pad + 70 * u, nameMaxH = waveY - topY - 30 * u;
+  let y = topY;
+  if (o.type && L.type) {
+    if (o.style === 'tape') { y += 6 * u; }
+    else { g.fillStyle = acc; g.font = monoB(26); g.fillText(L.type.toUpperCase(), pad, y + 22 * u); y += 52 * u; }
+  }
+  const fit = fitName(g, b.name, W - 2 * pad, Math.round((o.fmt === 'yt' ? 170 : 210) * u), Math.round(48 * u), nameMaxH - (y - topY));
+  if (o.style === 'tape') {
+    // the name punched into label-maker tape, slightly crooked like it was stuck on by hand
+    g.save(); g.translate(pad, y + 10 * u); g.rotate(-0.025);
+    const tf = fitName(g, b.name.toUpperCase(), W - 2 * pad - 60 * u, Math.round(Math.min(fit.size, 120 * u)), Math.round(36 * u), (nameMaxH - (y - topY)) * 0.8), lines = tf.lines;
+    g.font = `400 ${tf.size}px "Archivo Black"`;
+    let ty = 0;
+    for (const ln of lines) {
+      const tw = g.measureText(ln).width + 56 * u, th = parseInt(g.font.match(/(\d+)px/)[1]) * 1.18;
+      g.fillStyle = paper ? '#24211c' : '#1d1b19'; g.fillRect(0, ty, tw, th);
+      g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(0, ty, tw, 3 * u); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, ty + th - 3 * u, tw, 3 * u);
+      g.fillStyle = '#f2ede3'; g.fillText(ln, 28 * u, ty + th * 0.8); ty += th + 12 * u;
+    }
+    if (o.type && L.type) { g.fillStyle = acc; g.font = monoB(24); g.fillText(L.type.toUpperCase(), 4 * u, ty + 26 * u); }
+    g.restore();
+  } else {
+    g.fillStyle = ink; g.font = `400 ${fit.size}px "Archivo Black"`;
+    const lh = fit.size * 0.98;
+    fit.lines.forEach((ln, i) => g.fillText(ln, pad - fit.size * 0.04, y + fit.size * 0.86 + i * lh));
+  }
+}
+async function artModal(b) {
+  const st = S.lib.settings.art || (S.lib.settings.art = { fmt: 'yt', style: 'label', type: true, prod: true });
+  let img = null;
+  modal(`<h2>Artwork</h2><p>A thumbnail and cover for <b>${esc(b.name)}</b>, drawn from the beat itself.</p>
+    <div class="artbar"><div class="seg" id="aFmt">${Object.entries(ART_FMT).map(([k, v]) => `<button data-fmt="${k}" aria-pressed="${st.fmt === k}">${v[2]}</button>`).join('')}</div>
+      <div class="seg" id="aSty">${[['label', 'Label'], ['paper', 'Paper'], ['tape', 'Tape']].map(([k, l]) => `<button data-sty="${k}" aria-pressed="${st.style === k}">${l}</button>`).join('')}</div></div>
+    <div class="artwrap" id="aWrap"><canvas id="aCv"></canvas></div>
+    <div class="upin" style="margin-top:12px"><label class="chk"><input type="checkbox" id="aType"${st.type ? ' checked' : ''}> Type beat line</label><label class="chk"><input type="checkbox" id="aProd"${st.prod ? ' checked' : ''}> Producer name</label>
+      <button class="btn ghost" id="aImg" style="height:34px">Add a photo</button><input type="file" id="aImgIn" accept="image/*" hidden></div>
+    <p class="note" id="aNote"></p>
+    <div class="mact"><button class="btn ghost" id="aClose">Close</button><button class="btn" id="aSave">${ic.down}Download PNG</button></div>`);
+  $('mbox').classList.add('wide');
+  const L = artLines(b);
+  $('aNote').textContent = !L.type ? 'Tip: type artist names in Upload info to get a "type beat" line here.' : !L.prod ? 'Tip: add your producer name in Upload info to show it here.' : '';
+  try { await Promise.all(['400 80px "Archivo Black"', '400 20px "Anonymous Pro"', '700 20px "Anonymous Pro"'].map(f => document.fonts.load(f))); } catch {}
+  const draw = () => { drawArt($('aCv'), b, { ...st, img }); $('aWrap').dataset.fmt = st.fmt; };
+  draw();
+  $('aFmt').onclick = e => { const k = e.target.closest('[data-fmt]')?.dataset.fmt; if (!k) return; st.fmt = k; $('aFmt').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.fmt === k)); save(); draw(); };
+  $('aSty').onclick = e => { const k = e.target.closest('[data-sty]')?.dataset.sty; if (!k) return; st.style = k; $('aSty').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.sty === k)); save(); draw(); };
+  $('aType').onchange = () => { st.type = $('aType').checked; save(); draw(); };
+  $('aProd').onchange = () => { st.prod = $('aProd').checked; save(); draw(); };
+  $('aImg').onclick = () => img ? (img = null, $('aImg').textContent = 'Add a photo', draw()) : $('aImgIn').click();
+  $('aImgIn').onchange = () => { const f = $('aImgIn').files[0]; if (!f) return; const im = new Image(); im.onload = () => { img = im; $('aImg').textContent = 'Remove photo'; draw(); }; im.src = URL.createObjectURL(f); };
+  $('aClose').onclick = closeModal;
+  $('aSave').onclick = () => $('aCv').toBlob(bl => { const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = `${b.name.replace(/[^\w\- ()]+/g, '').trim() || 'beat'} ${ART_FMT[st.fmt][2].toLowerCase()}.png`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, 'image/png');
 }
 
 // ============ upload info: titles, descriptions and tags for YouTube / BeatStars ============
@@ -1932,6 +2155,9 @@ document.addEventListener('click', async e => {
   if (d.act === 'watch') { closeModal(); return watchFlow(); }
   if (d.act === 'addAll') return acceptInbox(S.lib.inbox.slice());
   if (d.act === 'ignoreAll') { S.lib.ignored.push(...S.lib.inbox.map(i => i.path)); S.lib.inbox = []; save(); render(); return; }
+  if (d.act === 'match') return matchModal();
+  if (d.act === 'similar') return matchModal(cur());
+  if (d.act === 'art') return artModal(cur());
   if (d.act === 'backup') return backup();
   if (d.act === 'restore') { closeModal(); return restore(); }
   if (d.act === 'unignore') { S.lib.ignored = []; save(); settings(); return; }
@@ -1947,6 +2173,11 @@ document.addEventListener('click', async e => {
   if (d.pf != null) return play(b.id, +d.pf);
   if (d.of != null) { S.desktop.shell.openPath(b.files[+d.of].path).catch(err => toast("Couldn't open it: " + err.message)); return; }
   if (d.dl != null) return downloadFile(b.files[+d.dl]);
+  if (d.split != null) {
+    const f = b.files.splice(+d.split, 1)[0], nb = newBeat([f]); nb.added = Date.now(); S.lib.beats.splice(S.lib.beats.indexOf(b) + 1, 0, nb);
+    ensureCats(); enqueue(nb.id); enqueue(b.id); // both get a fresh listen
+    save(); render(); drawDrawer(); toast(`"${nb.name}" is its own beat now (${catNo(nb)})`); return;
+  }
   if (d.sf != null) { S.desktop.shell.showItemInFolder(b.files[+d.sf].path).catch(() => {}); return; }
   if (d.df != null) { const f = b.files.splice(+d.df, 1)[0]; S.lib.ignored.push(f.path); touched(b); drawDrawer(); toast(`Removed ${f.name} from this beat`, 'Undo', () => { b.files.splice(+d.df, 0, f); S.lib.ignored = S.lib.ignored.filter(p => p !== f.path); touched(b); drawDrawer(); }); return; }
   if (d.act === 'attach') { if (S.demo) return installNudge(); const dir = await pickFolder('Pick the folder with the file to attach'); if (!dir) return; attachFrom(b, dir); return; }
@@ -1991,7 +2222,7 @@ document.addEventListener('keydown', e => {
   if (e.key === ' ' && !typing && P.url) { e.preventDefault(); A.paused ? A.play().catch(() => {}) : A.pause(); }
   if (e.key === 'Enter' && document.activeElement?.classList.contains('card')) select(document.activeElement.dataset.id);
 });
-function go(v) { S.anim = true; document.body.classList.remove('menu'); clearPicks(true); S.view = v; S.tag = null; S.shown = 120; render(); $('scroll').scrollTop = 0; }
+function go(v) { S.match = null; S.anim = true; document.body.classList.remove('menu'); clearPicks(true); S.view = v; S.tag = null; S.shown = 120; render(); $('scroll').scrollTop = 0; }
 $('q').oninput = e => { S.anim = true; S.q = e.target.value; S.shown = 120; if (S.view === 'inbox') S.view = 'all'; render(); };
 $('bmin').oninput = e => { S.anim = true; S.bmin = e.target.value; render(); };
 $('bmax').oninput = e => { S.anim = true; S.bmax = e.target.value; render(); };
@@ -2025,7 +2256,7 @@ function syncPicks() {
   document.querySelectorAll('.card').forEach(el => {
     const on = S.picked.has(el.dataset.id), btn = el.querySelector('.pick');
     el.classList.toggle('picked', on);
-    if (btn) { btn.setAttribute('aria-pressed', on); btn.innerHTML = on ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' : ''; }
+    if (btn) { btn.setAttribute('aria-pressed', on); btn.innerHTML = on ? checkSvg : ''; }
   });
   const picked = S.lib.beats.filter(b => S.picked.has(b.id));
   const all = [...new Set(S.lib.beats.flatMap(b => b.tags.map(t => t.t)))].sort();
@@ -2034,6 +2265,7 @@ function syncPicks() {
   const theirs = [...new Set(picked.flatMap(b => b.tags.map(t => t.t)))].sort();
   $('selUntag').innerHTML = '<option value="">Remove a tag</option>' + theirs.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
   $('selUntag').style.display = theirs.length ? '' : 'none';
+  $('selMerge').style.display = n > 1 && n <= 8 ? '' : 'none';
 }
 const pickedBeats = () => S.lib.beats.filter(b => S.picked.has(b.id));
 function tagPicked() {
@@ -2056,6 +2288,23 @@ $('selUntag').onchange = e => {
   const v = e.target.value; e.target.value = ''; if (!v) return;
   for (const b of pickedBeats()) { const had = b.tags.find(t => t.t === v); b.tags = b.tags.filter(t => t.t !== v); if (had && had.src !== 'you' && !b.rejected.includes(v)) b.rejected.push(v); }
   save(); render(); syncPicks(); if (S.sel) drawDrawer(); toast(`Removed "${v}"`);
+};
+// the same beat got split up (different names, or in different folders): fold them into one
+$('selMerge').onclick = () => {
+  const list = pickedBeats().sort((a, b) => (a.cat || 0) - (b.cat || 0)), keep = list[0];
+  modal(`<h2>Merge ${list.length} beats into one?</h2><p>All their files, tags and collections go to <b>${esc(keep.name)}</b> (${catNo(keep)}). Nothing is deleted from your computer.</p>
+    <div class="flist">${list.map(b => `<div class="frow"><span class="ft">${catNo(b).slice(4)}</span><div class="fn"><b>${esc(b.name)}</b><span>${b.files.length} file${b.files.length > 1 ? 's' : ''}</span></div></div>`).join('')}</div>
+    <div class="mact"><button class="btn ghost" id="mgNo">Cancel</button><button class="btn" id="mgYes">Merge</button></div>`);
+  $('mgNo').onclick = closeModal;
+  $('mgYes').onclick = () => {
+    for (const b of list.slice(1)) {
+      for (const f of b.files) if (!keep.files.some(x => x.path === f.path)) keep.files.push(f);
+      for (const t of b.tags) if (t.src === 'you' && !keep.tags.some(x => x.t === t.t)) keep.tags.push(t);
+      for (const c of b.cols) if (!keep.cols.includes(c)) keep.cols.push(c);
+    }
+    const gone = new Set(list.slice(1).map(b => b.id)); S.lib.beats = S.lib.beats.filter(b => !gone.has(b.id));
+    closeModal(); clearPicks(); save(); render(); select(keep.id); toast(`Merged into ${keep.name}`);
+  };
 };
 $('selAll').onclick = () => { for (const b of visible()) S.picked.add(b.id); syncPicks(); };
 $('selX').onclick = () => clearPicks();
@@ -2136,7 +2385,7 @@ function hideIntro(then) { const el = $('intro'); el.classList.add('out'); setTi
 function tourDone() { S.lib.settings.tourDone = true; save(); }
 $('introSkip').onclick = () => { hideIntro(); tourDone(); toast('You can watch the tutorial anytime from the sidebar.'); };
 $('introGo').onclick = () => hideIntro(startTour);
-$('tourBtn').onclick = () => { document.body.classList.remove('menu'); closeModal(); showIntro(); };
+$('tourBtn').onclick = () => { document.body.classList.remove('menu'); closeModal(); startTour(true); };
 
 const TOUR = [
   { t: null, h: 'Welcome to Stash', p: 'Stash keeps all your beats in one place, works out what each one sounds like, and keeps every file that belongs to a beat together. Here\'s a quick look around.' },
@@ -2154,8 +2403,10 @@ const TOUR = [
   { t: '#setBtn', h: 'Make it yours', p: 'Switch between dark and light mode, <b>pick any accent color</b>, and choose how your waveforms are colored.' },
   { t: '#tourBtn', h: "You're all set", p: 'You can watch this tour again anytime from here. Time to add your beats!' }
 ];
-let TI = 0;
-function startTour() {
+let TI = 0, STEPS = TOUR.map((_, i) => i);
+const QUICK = [0, 1, 2, 3, 5, 13]; // the 1-minute version; the sidebar replays the full one
+function startTour(full) {
+  STEPS = full ? TOUR.map((_, i) => i) : QUICK;
   if (!S.lib.beats.length || S.view !== 'all') {
     if (!S.lib.beats.length) { S.tourBackup = S.lib; const d = demoLib(); d.settings = S.lib.settings; d.inbox = []; S.lib = d; S.tourDemo = true; }
     S.view = 'all'; S.tag = null; S.q = ''; $('q').value = '';
@@ -2168,15 +2419,17 @@ function endTour() {
   render(); tourDone();
 }
 function tourStep() {
-  const st = TOUR[TI];
+  const st = TOUR[STEPS[TI]], N = STEPS.length, last = TI === N - 1, quick = N < TOUR.length;
   // set the stage for this step
   if (st.open) { const first = visible()[0]; if (first && S.sel !== first.id) select(first.id); } else if (S.sel) { S.sel = null; drawDrawer(); }
   if (st.pick) { const first = visible()[0]; if (first && !S.picked.size) { S.picked.add(first.id); syncPicks(); } } else if (S.picked.size) clearPicks();
   const tip = $('tip'), spot = $('spot');
-  tip.innerHTML = `<div class="body"><div class="stepn">${TI === 0 ? 'Tutorial' : `${String(TI).padStart(2, '0')} / ${String(TOUR.length - 1).padStart(2, '0')}`}</div><h3>${st.h}</h3><p>${st.p}</p></div>
-    <div class="tb"><span class="dots">${TOUR.map((_, i) => `<i class="${i === TI ? 'on' : ''}"></i>`).join('')}</span>
-    ${TI < TOUR.length - 1 ? '<button class="skip" id="tSkip">Skip</button>' : ''}${TI ? '<button class="btn ghost" id="tBack">Back</button>' : ''}<button class="btn" id="tNext">${TI === TOUR.length - 1 ? 'Done' : TI === 0 ? "Let's go" : 'Next'}</button></div>`;
-  $('tNext').onclick = () => { if (TI < TOUR.length - 1) { TI++; tourStep(); } else endTour(); };
+  const p = last && quick ? 'That\'s the basics. The full tour also covers selecting lots of beats, search, watching your export folder, phone uploads and collections.' : st.p;
+  tip.innerHTML = `<div class="body"><div class="stepn">${TI === 0 ? (quick ? 'Quick tour' : 'Full tour') : `${String(TI).padStart(2, '0')} / ${String(N - 1).padStart(2, '0')}`}</div><h3>${st.h}</h3><p>${p}</p></div>
+    <div class="tb"><span class="dots">${STEPS.map((_, i) => `<i class="${i === TI ? 'on' : ''}"></i>`).join('')}</span>
+    ${!last ? '<button class="skip" id="tSkip">Skip</button>' : ''}${last && quick ? '<button class="btn ghost" id="tFull">Full tour</button>' : ''}${TI && !last ? '<button class="btn ghost" id="tBack">Back</button>' : ''}<button class="btn" id="tNext">${last ? 'Done' : TI === 0 ? "Let's go" : 'Next'}</button></div>`;
+  $('tNext').onclick = () => { if (!last) { TI++; tourStep(); } else endTour(); };
+  $('tFull') && ($('tFull').onclick = () => { TI = 0; STEPS = TOUR.map((_, i) => i); tourStep(); });
   $('tBack') && ($('tBack').onclick = () => { TI--; tourStep(); });
   $('tSkip') && ($('tSkip').onclick = endTour);
   $('tNext').focus();
@@ -2201,7 +2454,7 @@ function placeTip(st) {
   tip.style.left = Math.max(16, Math.min(vw - tw - 16, x)) + 'px';
   tip.style.top = Math.max(16, Math.min(vh - th - 16, y)) + 'px';
 }
-addEventListener('resize', () => { if ($('tour').classList.contains('open')) placeTip(TOUR[TI]); });
+addEventListener('resize', () => { if ($('tour').classList.contains('open')) placeTip(TOUR[STEPS[TI]]); });
 document.addEventListener('keydown', e => {
   if (!$('tour').classList.contains('open')) return;
   if (e.key === 'ArrowRight' || e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); $('tNext').click(); }
