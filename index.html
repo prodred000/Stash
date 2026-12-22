@@ -54,6 +54,17 @@ svg{flex:none}
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="theme-color" content="#0e0d0c">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Stash">
+<meta property="og:title" content="Stash: every beat, in one crate">
+<meta property="og:description" content="A free beat library for producers. Finds every beat on your computer, works out BPM and key, and tags the sound. Your files never leave your computer.">
+<meta property="og:url" content="https://prodred000.github.io/Stash/">
+<meta property="og:image" content="https://prodred000.github.io/Stash/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Stash: every beat, in one crate">
+<meta name="twitter:image" content="https://prodred000.github.io/Stash/og.png">
 <meta name="description" content="Stash: a free beat library for producers. Point it at your beat folders and it finds every beat, works out BPM and key, and tags the sound. Your files stay on your computer.">
 </head>
 <body>
@@ -134,7 +145,7 @@ html,body{overflow-x:hidden}
 #scroll{overflow:auto;flex:1}
 </style>
 <main id="main">
-  <div id="banner"><span id="bannerTxt">These are sample beats. Install Stash to load your own.</span><button id="installBtn">Install as app</button></div>
+  <div id="banner"><span id="bannerTxt"></span><button id="installBtn">Install as app</button></div>
   <div id="bar">
     <button id="menuBtn" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <h1><span id="title">All beats</span><span id="titleN"></span><span id="titleActs"></span></h1>
@@ -355,6 +366,17 @@ html,body{overflow-x:hidden}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .wlist{margin:10px 0}
 .mbox.wide{width:min(880px,100%)}.mbox.mid{width:min(680px,100%)}
+.snipw{position:relative;height:96px;background:var(--bg);border:1px solid var(--rule);border-radius:3px;cursor:pointer;overflow:hidden}
+.snipw svg{position:absolute;inset:8px 6px;width:calc(100% - 12px);height:calc(100% - 16px)}
+.snipw svg rect{fill:var(--ink);fill-opacity:.28}
+.snipw .sel{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--acc) 22%,transparent);border-left:2px solid var(--acc);border-right:2px solid var(--acc);pointer-events:none}
+.snipw .ph{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:0;pointer-events:none}
+.sinfo{display:flex;align-items:center;gap:10px;margin-top:8px}.sinfo span{margin-right:auto;color:var(--mut);font-size:13.5px}
+.slab{font-size:12.5px;font-weight:600;color:var(--dim);align-self:center}
+.sprog{position:relative;height:28px;background:var(--bg);border:1px solid var(--rule);border-radius:3px;margin-top:12px;overflow:hidden}
+.sprog i{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--acc) 35%,transparent);width:0}
+.sprog span{position:relative;display:block;padding:0 10px;line-height:26px;font:400 12.5px var(--mono)}
+.seg button:disabled{opacity:.35;cursor:default}
 .dacts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .artbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .artwrap{background:var(--bg);border:1px solid var(--rule);border-radius:3px;padding:10px;display:grid;place-items:center}
@@ -1202,6 +1224,7 @@ const ic = {
   spark: '',
   all: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/><rect x="13.5" y="13.5" width="7" height="7"/></svg>',
   inbox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 13h5l1.5 3h5l1.5-3h5"/><path d="M5.5 5h13L21 13v7H3v-7z"/></svg>',
+  cut: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 12h2M7 9v6M17 9v6M19 12h2"/><path d="M10 5v14M14 5v14"/></svg>',
   art: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><rect x="3.5" y="3.5" width="17" height="17"/><path d="M3.5 16l5-5 4 4 3-3 5 5"/><circle cx="15.5" cy="8.5" r="1.5"/></svg>',
   match: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 11v2"/><circle cx="18" cy="18" r="3"/><path d="m20.2 20.2 1.8 1.8"/></svg>',
   split: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 4h6l4 8-4 8H4M20 4h-4M20 20h-4"/></svg>',
@@ -1688,7 +1711,7 @@ function drawDrawer() {
     <div class="dh${h == null ? ' none' : ''}" style="--h:${h ?? 0};--beat:${b.bpm ? (60 / b.bpm).toFixed(3) : 0.5}s">
       <div class="top"><span>${catNo(b)}</span>${b.key ? `<span class="cam">${camelot(b.key)}</span>` : ''}<span>${esc(b.files.map(kindLabel).filter((v, i, a) => a.indexOf(v) === i).join(' + '))}</span><button class="x" id="dClose" aria-label="Close" style="margin-left:auto">${ic.x}</button></div>
       <input class="nm" id="dName" value="${esc(b.name)}" aria-label="Beat name">
-      <div class="dacts"><button class="mini" data-act="upload">${ic.up}Upload info</button><button class="mini" data-act="art">${ic.art}Artwork</button><button class="mini" data-act="similar"${b.feats ? '' : ' disabled'}>${ic.match}Find similar</button></div>
+      <div class="dacts"><button class="mini" data-act="upload">${ic.up}Upload info</button><button class="mini" data-act="art">${ic.art}Artwork</button><button class="mini" data-act="snip"${b.files.some(f => f.kind === 'audio') ? '' : ' disabled'}>${ic.cut}Snippet</button><button class="mini" data-act="similar"${b.feats ? '' : ' disabled'}>${ic.match}Find similar</button></div>
       <div class="wv dwave" id="dWave" style="--p:${prog}">${waveSVG(b.peaks, 96)}${b.files.some(f => f.kind === 'audio') ? `<button class="pb${playing ? ' on' : ''}" data-play="${b.id}" aria-label="Play ${esc(b.name)}">${pbInner()}</button>` : ''}</div>
       <div class="dstats">
         <div class="stat"><label for="dBpm">BPM</label><div class="v"><input id="dBpm" inputmode="decimal" value="${b.bpm ?? ''}"><button class="mini" data-bpm="0.5" aria-label="Half the BPM">½</button><button class="mini" data-bpm="2" aria-label="Double the BPM">×2</button></div><div class="why">${bpmWhy}</div></div>
@@ -2042,6 +2065,154 @@ async function artModal(b) {
   $('aSave').onclick = () => $('aCv').toBlob(bl => { const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = `${b.name.replace(/[^\w\- ()]+/g, '').trim() || 'beat'} ${ART_FMT[st.fmt][2].toLowerCase()}.png`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, 'image/png');
 }
 
+// ============ preview cutter: 15/30/60-second snippets as video or WAV ============
+const SNIP_FMT = { v: [1080, 1920, 'Vertical'], s: [1080, 1080, 'Square'], w: [1920, 1080, 'Wide'] };
+async function snipAudio(b) {
+  // best quality copy: a WAV if the beat has one, otherwise what the player uses
+  const wav = b.files.find(f => f.kind === 'audio' && f.ext === 'wav' && f.size < 300e6);
+  let bytes, f;
+  if (wav) { bytes = await S.desktop.fs.readFile(wav.path); f = wav; } else { const r = await readAudio(b); bytes = r.bytes; f = r.file; }
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  const buf = await ac.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  return { ac, buf, file: f };
+}
+function regionPeaks(buf, t0, dur, n) {
+  const ch = buf.getChannelData(0), sr = buf.sampleRate, a = Math.floor(t0 * sr), len = Math.floor(dur * sr), out = [];
+  for (let i = 0; i < n; i++) { let s = 0, c = 0; const from = a + Math.floor(i * len / n), to = a + Math.floor((i + 1) * len / n); for (let j = from; j < to; j += 8) { const v = ch[j] || 0; s += v * v; c++; } out.push(Math.sqrt(s / (c || 1))); }
+  // loud masters are nearly flat in plain level, so spread the quiet-to-loud range out in decibels
+  const db = out.map(v => 20 * Math.log10(v + 1e-6)), srt = [...db].sort((x, y) => x - y), lo = srt[Math.floor(srt.length * 0.08)], hi = srt[srt.length - 1];
+  return db.map(d => 0.12 + 0.88 * Math.max(0, Math.min(1, (d - lo) / Math.max(3, hi - lo))) ** 1.6);
+}
+function wavBlob(buf) {
+  const nc = buf.numberOfChannels, sr = buf.sampleRate, n = buf.length, dv = new DataView(new ArrayBuffer(44 + n * nc * 2));
+  const w = (o, s) => [...s].forEach((c, i) => dv.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); dv.setUint32(4, 36 + n * nc * 2, true); w(8, 'WAVE'); w(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, nc, true);
+  dv.setUint32(24, sr, true); dv.setUint32(28, sr * nc * 2, true); dv.setUint16(32, nc * 2, true); dv.setUint16(34, 16, true); w(36, 'data'); dv.setUint32(40, n * nc * 2, true);
+  const chs = [...Array(nc)].map((_, c) => buf.getChannelData(c)); let o = 44;
+  for (let i = 0; i < n; i++) for (let c = 0; c < nc; c++) { const v = Math.max(-1, Math.min(1, chs[c][i])); dv.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true); o += 2; }
+  return new Blob([dv], { type: 'audio/wav' });
+}
+// the still parts of a video frame, drawn once
+function snipStatic(b, o, W, H) {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  const acc = S.lib.settings.accent || '#ff4fa3', ink = '#efe9dd', dim = '#8a8377', rule = '#2b2825', u = Math.min(W, H) / 720, pad = Math.round(64 * u);
+  g.fillStyle = '#0e0d0c'; g.fillRect(0, 0, W, H);
+  const L = artLines(b), mono = (s, w = 400) => `${w} ${Math.round(s * u)}px "Anonymous Pro"`;
+  g.fillStyle = dim; g.font = mono(22); g.fillText(catNo(b) + '  ·  STASH', pad, pad + 14 * u);
+  if (o.prod && L.prod) { g.textAlign = 'right'; g.fillText('PROD. ' + L.prod.toUpperCase(), W - pad, pad + 14 * u); g.textAlign = 'left'; }
+  g.fillStyle = rule; g.fillRect(pad, pad + 32 * u, W - 2 * pad, Math.max(1, 1.5 * u));
+  const lay = snipLayout(W, H, u, pad);
+  let y = lay.titleY;
+  if (o.type && L.type) { g.fillStyle = acc; g.font = mono(26, 700); g.fillText(L.type.toUpperCase(), pad, y + 22 * u); y += 52 * u; }
+  const fit = fitName(g, b.name, W - 2 * pad, Math.round((W > H ? 150 : 190) * u), Math.round(48 * u), lay.waveY - y - 40 * u);
+  g.fillStyle = ink; g.font = `400 ${fit.size}px "Archivo Black"`;
+  fit.lines.forEach((ln, i) => g.fillText(ln, pad - fit.size * 0.04, y + fit.size * 0.86 + i * fit.size * 0.98));
+  const py = H - pad - 56 * u, cells = [[b.bpm ? String(Math.round(b.bpm)) : '—', 'BPM'], [b.key ? keyName(b.key) : '—', b.key ? (b.key.minor ? 'MINOR' : 'MAJOR') : 'KEY'], [b.key ? camelot(b.key) : '—', 'CAMELOT']], cw = (W - 2 * pad) / 3;
+  g.fillStyle = rule; g.fillRect(pad, py - 18 * u, W - 2 * pad, Math.max(1, 1.5 * u)); g.fillRect(pad, py + 56 * u, W - 2 * pad, Math.max(1, 1.5 * u));
+  cells.forEach(([v, l], i) => { const x = pad + i * cw + (i ? 22 * u : 18 * u); if (i) { g.fillStyle = rule; g.fillRect(pad + i * cw, py - 18 * u, Math.max(1, 1.5 * u), 74 * u); } g.fillStyle = ink; g.font = mono(34, 700); g.fillText(v, x, py + 18 * u); g.fillStyle = dim; g.font = mono(15); g.fillText(l, x, py + 40 * u); });
+  return { cv, lay, u, pad, acc, ink, py };
+}
+function snipLayout(W, H, u, pad) {
+  const waveH = (H > W ? 420 : W > H ? 200 : 260) * u;
+  const waveY = H > W ? H * 0.52 : H - pad - 110 * u - waveH;
+  return { titleY: pad + 70 * u, waveY, waveH };
+}
+function snipFrame(g, st, peaks, p, beatPhase, W, H) {
+  const { cv, lay, u, pad, acc, ink, py } = st;
+  g.drawImage(cv, 0, 0);
+  const n = peaks.length, bw = (W - 2 * pad) / n;
+  for (let i = 0; i < n; i++) {
+    const h = Math.max(3 * u, peaks[i] * lay.waveH), on = i / n <= p;
+    g.fillStyle = on ? acc : 'rgba(239,233,221,.2)';
+    g.fillRect(pad + i * bw + bw * 0.18, lay.waveY + (lay.waveH - h) / 2, bw * 0.64, h);
+  }
+  g.fillStyle = ink; g.fillRect(pad + (W - 2 * pad) * p - 1.5 * u, lay.waveY - 14 * u, 3 * u, lay.waveH + 28 * u);
+  // the beat light blinks in time
+  g.fillStyle = beatPhase < 0.12 ? acc : '#3d3934'; g.fillRect(pad, py + 4 * u, 9 * u, 9 * u);
+}
+async function snipModal(b) {
+  const st = S.lib.settings.snip || (S.lib.settings.snip = { fmt: 'v', len: 30, type: true, prod: true, fade: true });
+  modal(`<h2>Snippet</h2><p>Cut a preview of <b>${esc(b.name)}</b> for Reels, TikTok, Shorts or a DM. Click the waveform to choose where it starts.</p>
+    <div class="artbar"><div class="seg" id="sLen">${[15, 30, 60].map(l => `<button data-len="${l}" aria-pressed="${st.len === l}">${l}s</button>`).join('')}</div>
+      <div class="seg" id="sJump"><button data-jump="drop">Biggest drop</button><button data-jump="switch">Beat switch</button><button data-jump="start">Start</button></div></div>
+    <div class="snipw" id="sWave"><div class="sel" id="sSel"></div><div class="ph" id="sPh"></div></div>
+    <div class="sinfo"><span id="sTime" class="mono"></span><button class="btn ghost" id="sPlay" style="height:32px">${ic.play}Listen</button></div>
+    <div class="artbar" style="margin-top:14px"><span class="slab">Video</span><div class="seg" id="sFmt">${Object.entries(SNIP_FMT).map(([k, v]) => `<button data-fmt="${k}" aria-pressed="${st.fmt === k}">${v[2]}</button>`).join('')}</div></div>
+    <div class="upin"><label class="chk"><input type="checkbox" id="sType"${st.type ? ' checked' : ''}> Type beat line</label><label class="chk"><input type="checkbox" id="sProd"${st.prod ? ' checked' : ''}> Producer name</label><label class="chk"><input type="checkbox" id="sFade"${st.fade ? ' checked' : ''}> Fade in and out</label></div>
+    <div class="sprog" id="sProg" hidden><i id="sBar"></i><span id="sProgTxt"></span></div>
+    <div class="mact"><button class="btn ghost" id="sClose">Close</button><button class="btn ghost" id="sWav">${ic.down}WAV</button><button class="btn" id="sVid">${ic.down}Video</button></div>`);
+  $('mbox').classList.add('mid');
+  let A2 = null, src = null, prevT = null, start = 0, busy = false, raf = 0;
+  const stop = () => { try { src?.stop(); } catch {} src = null; cancelAnimationFrame(raf); $('sPh').style.opacity = 0; $('sPlay').innerHTML = ic.play + 'Listen'; };
+  const close = () => { stop(); A2?.ac.close().catch(() => {}); closeModal(); };
+  $('sClose').onclick = close;
+  $('sWave').innerHTML = waveSVG(b.peaks, 160) + $('sWave').innerHTML;
+  try { A2 = await snipAudio(b); } catch (e) { fileError(e); return closeModal(); }
+  const D = A2.buf.duration, len = () => Math.min(st.len, D);
+  const F = b.feats || {};
+  const clamp = t => Math.max(0, Math.min(D - len(), t));
+  const place = () => { $('sSel').style.left = (start / D * 100) + '%'; $('sSel').style.width = (len() / D * 100) + '%'; $('sTime').textContent = `${fmtT(start)} – ${fmtT(start + len())}  ·  ${Math.round(len())}s`; };
+  // start where the beat hits: a moment before the biggest drop if there is one
+  start = clamp(F.dropAt ? F.dropAt - 2 : Math.min(15, D * 0.2)); place();
+  $('sJump').querySelector('[data-jump=drop]').disabled = !F.dropAt; $('sJump').querySelector('[data-jump=switch]').disabled = !(F.switch >= 2.2);
+  const keep = () => { save(); };
+  $('sLen').onclick = e => { const l = +e.target.closest('[data-len]')?.dataset.len; if (!l) return; st.len = l; $('sLen').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', +x.dataset.len === l)); start = clamp(start); place(); keep(); };
+  $('sJump').onclick = e => { const j = e.target.closest('[data-jump]')?.dataset.jump; if (!j) return; start = clamp(j === 'drop' ? F.dropAt - 2 : j === 'switch' ? F.switchAt - 4 : 0); place(); if (src) { stop(); listen(); } };
+  $('sWave').onclick = e => { const r = $('sWave').getBoundingClientRect(); start = clamp((e.clientX - r.left) / r.width * D - len() * 0.15); place(); if (src) { stop(); listen(); } };
+  $('sFmt').onclick = e => { const k = e.target.closest('[data-fmt]')?.dataset.fmt; if (!k) return; st.fmt = k; $('sFmt').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.fmt === k)); keep(); };
+  $('sType').onchange = () => { st.type = $('sType').checked; keep(); }; $('sProd').onchange = () => { st.prod = $('sProd').checked; keep(); }; $('sFade').onchange = () => { st.fade = $('sFade').checked; keep(); };
+  const envelope = (gain, t0) => { const g = gain.gain, l = len(); if (st.fade) { g.setValueAtTime(0, t0); g.linearRampToValueAtTime(1, t0 + 0.4); g.setValueAtTime(1, t0 + l - 1.5); g.linearRampToValueAtTime(0, t0 + l); } else g.setValueAtTime(1, t0); };
+  const listen = () => {
+    if (!A.paused) A.pause();
+    const { ac, buf } = A2; ac.resume();
+    src = ac.createBufferSource(); src.buffer = buf; const gn = ac.createGain(); src.connect(gn).connect(ac.destination);
+    const t0 = ac.currentTime + 0.05; envelope(gn, t0); src.start(t0, start, len()); src.onended = () => { if (src) stop(); };
+    $('sPlay').innerHTML = ic.pause + 'Stop'; $('sPh').style.opacity = 1;
+    const tick = () => { const p = (ac.currentTime - t0 + start) / D; $('sPh').style.left = Math.max(0, p * 100) + '%'; raf = requestAnimationFrame(tick); }; tick();
+  };
+  $('sPlay').onclick = () => src ? stop() : listen();
+  const fname = ext => `${b.name.replace(/[^\w\- ()]+/g, '').trim() || 'beat'} snippet ${Math.round(len())}s.${ext}`;
+  const dl = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); };
+  $('sWav').onclick = async () => {
+    if (busy) return; busy = true; stop();
+    const { buf } = A2, sr = buf.sampleRate, l = len(), off = new OfflineAudioContext(buf.numberOfChannels, Math.ceil(l * sr), sr);
+    const s2 = off.createBufferSource(); s2.buffer = buf; const gn = off.createGain(); s2.connect(gn).connect(off.destination); envelope(gn, 0); s2.start(0, start, l);
+    dl(wavBlob(await off.startRendering()), fname('wav')); busy = false; toast('Snippet saved as WAV');
+  };
+  $('sVid').onclick = async () => {
+    if (busy) return; stop();
+    // H.264 MP4 first: it's what Instagram, TikTok, YouTube and phones all take
+    const mime = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1,opus', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+    if (!mime || !HTMLCanvasElement.prototype.captureStream) return toast("This browser can't record video. Try Chrome or Edge, or save a WAV.");
+    busy = true;
+    try { await Promise.all(['400 80px "Archivo Black"', '400 20px "Anonymous Pro"', '700 20px "Anonymous Pro"'].map(f => document.fonts.load(f))); } catch {}
+    const [W, H] = SNIP_FMT[st.fmt], cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+    const sst = snipStatic(b, st, W, H), peaks = regionPeaks(A2.buf, start, len(), W > H ? 140 : 100), l = len(), beat = b.bpm ? 60 / b.bpm : 0.5;
+    snipFrame(g, sst, peaks, 0, 1, W, H);
+    const { ac, buf } = A2; await ac.resume();
+    const dest = ac.createMediaStreamDestination(), s3 = ac.createBufferSource(); s3.buffer = buf; const gn = ac.createGain(); s3.connect(gn).connect(dest);
+    const vs = cv.captureStream(30), stream = new MediaStream([...vs.getVideoTracks(), ...dest.stream.getAudioTracks()]);
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8e6, audioBitsPerSecond: 256e3 }), chunks = [];
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    const done = new Promise(r => rec.onstop = r);
+    $('sProg').hidden = false; ['sVid', 'sWav', 'sPlay'].forEach(id => $(id).disabled = true);
+    rec.start(500);
+    const t0 = ac.currentTime + 0.15; envelope(gn, t0); s3.start(t0, start, l);
+    // drawn on a timer rather than animation frames, so it keeps going if the window loses focus
+    const iv = setInterval(() => {
+      const t = Math.max(0, ac.currentTime - t0), p = Math.min(1, t / l);
+      snipFrame(g, sst, peaks, p, ((t + start) % beat) / beat, W, H);
+      $('sBar').style.width = (p * 100) + '%'; $('sProgTxt').textContent = `Recording ${Math.floor(t)} / ${Math.round(l)}s · keep this tab open`;
+      if (t >= l + 0.3) { clearInterval(iv); rec.stop(); }
+    }, 1000 / 30);
+    await done;
+    const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+    dl(new Blob(chunks, { type: mime.split(';')[0] }), fname(ext));
+    $('sProg').hidden = true; ['sVid', 'sWav', 'sPlay'].forEach(id => $(id) && ($(id).disabled = false)); busy = false;
+    toast(ext === 'mp4' ? 'Snippet video saved' : 'Snippet saved (WebM). If your app wants MP4, use Chrome or Edge.');
+  };
+}
+
 // ============ upload info: titles, descriptions and tags for YouTube / BeatStars ============
 const GENRES = ['rage', 'pluggnb', 'hyperpop', 'jerk', 'boom bap'];
 const cap = s => s.replace(/\b\w/g, c => c.toUpperCase());
@@ -2189,6 +2360,7 @@ document.addEventListener('click', async e => {
   if (d.act === 'match') return matchModal();
   if (d.act === 'similar') return matchModal(cur());
   if (d.act === 'art') return artModal(cur());
+  if (d.act === 'snip') return snipModal(cur());
   if (d.act === 'backup') return backup();
   if (d.act === 'restore') { closeModal(); return restore(); }
   if (d.act === 'unignore') { S.lib.ignored = []; save(); settings(); return; }
@@ -2616,7 +2788,7 @@ async function catchUp() {
 }
 window.__stash = S;
 // handles for automated testing
-window.__stashApi = { importFlow, select, uploadInfo, artModal, matchModal, settings, phoneFlow, go, syncPicks, newCollection, toast, startTour, endTour, clearPicks, closeModal, applyTheme, save, render, drawDrawer, cur, watchFlow };
+window.__stashApi = { snipModal, importFlow, select, uploadInfo, artModal, matchModal, settings, phoneFlow, go, syncPicks, newCollection, toast, startTour, endTour, clearPicks, closeModal, applyTheme, save, render, drawDrawer, cur, watchFlow };
 boot();
 }
 </script>
