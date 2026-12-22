@@ -80,7 +80,7 @@ html,body{overflow-x:hidden}
 .logo:hover .mark .bars rect{animation:lvl .32s steps(3) infinite alternate;animation-delay:calc(var(--i) * -90ms)}
 @keyframes lvl{from{transform:scaleY(.45)}to{transform:scaleY(1)}}
 #navs{padding:10px 0}
-.nav{display:flex;align-items:center;gap:11px;width:100%;height:36px;padding:0 20px;color:var(--mut);font-weight:500;font-size:14.5px;text-align:left;position:relative;transition:color .12s,background .12s}
+.nav{display:flex;align-items:center;gap:11px;width:100%;text-decoration:none;height:36px;padding:0 20px;color:var(--mut);font-weight:500;font-size:14.5px;text-align:left;position:relative;transition:color .12s,background .12s}
 .nav:hover{color:var(--ink);background:var(--p1)}
 .nav[aria-current=true]{color:var(--ink);background:var(--p2)}
 .nav[aria-current=true]::before{content:'';position:absolute;left:8px;top:50%;width:5px;height:5px;margin-top:-2.5px;background:var(--acc)}
@@ -112,6 +112,7 @@ html,body{overflow-x:hidden}
   <div class="sidefoot">
     <button class="watch" id="watchBtn"><span class="pulse off" id="pulse"></span><span><b id="watchName">Not watching yet</b><span id="watchSub">Set your export folder</span></span></button>
     <button class="nav" id="phoneBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="1.5"/><path d="M11 18.5h2"/></svg>Phone uploads</button>
+    <a class="nav" id="fbBtn" href="https://docs.google.com/forms/d/e/1FAIpQLSfBuW2Kn7C5ePBMDmu-2gAqYZfCLHqEjwWPVZIpv85zNi3ujg/viewform" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 4.5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5" stroke-linecap="square"/></svg>Send feedback</a>
     <button class="nav" id="tourBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M10 8.5l5.5 3.5-5.5 3.5z" fill="currentColor"/></svg>Rewatch tutorial</button>
     <button class="nav" id="setBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><rect x="14" y="4.5" width="4" height="5" rx="1"/><rect x="8" y="14.5" width="4" height="5" rx="1"/></svg>Settings &amp; colors</button>
   </div>
@@ -377,6 +378,12 @@ html,body{overflow-x:hidden}
 .sprog i{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--acc) 35%,transparent);width:0}
 .sprog span{position:relative;display:block;padding:0 10px;line-height:26px;font:400 12.5px var(--mono)}
 .seg button:disabled{opacity:.35;cursor:default}
+.dgrp{border-bottom:1px solid var(--rule);padding:6px 0 10px;animation:enter .3s var(--ease) backwards}
+.dgh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 28px 8px;font-size:13.5px;color:var(--mut)}
+.drow{display:flex;align-items:center;gap:12px;padding:8px 28px 8px 22px}
+.drow .fn{flex:1;min-width:0}.drow .fn b{display:block;font:400 17px var(--disp);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drow .fn span{font:400 12px var(--mono);color:var(--dim)}
+@media(max-width:600px){.dgh,.drow{padding-left:14px;padding-right:14px}.drow .fts{display:none}}
 .dacts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .artbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .artwrap{background:var(--bg);border:1px solid var(--rule);border-radius:3px;padding:10px;display:grid;place-items:center}
@@ -1095,6 +1102,55 @@ function extras(x, L, R, sr, key, chroma, chromaT, hopT) {
   return out;
 }
 
+// ---------- duplicates & versions: same audio under another name, or versions of one idea ----------
+const VWORDS = /\b(v(?:er(?:sion)?)?\s*\d+|final\d*|real\s*final|finished|master(?:ed)?|mixdown|mix|new|old|edit|alt(?:ernate)?|remix|redo|fixed|copy|clean|dirty|instrumental|inst)\b/g;
+function baseName(n) { return (n || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, ' ').replace(VWORDS, ' ').replace(/[\s_\-.]+\d+\s*$/, ' ').replace(/[^a-z0-9]+/g, ' ').trim(); }
+function contour(b) { // the song's loudness shape, one point per second
+  const p = b.peaks, d = b.dur; if (!p?.length || !d) return null;
+  const n = Math.max(8, Math.round(d)), out = new Float32Array(n);
+  for (let t = 0; t < n; t++) out[t] = p[Math.min(p.length - 1, Math.floor(t / n * p.length))];
+  return out;
+}
+function corrAt(a, b, lag, minOv) { // b shifted by lag seconds against a
+  let n = 0, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+  for (let i = Math.max(0, lag); i < Math.min(a.length, b.length + lag); i++) { const x = a[i], y = b[i - lag]; n++; sa += x; sb += y; saa += x * x; sbb += y * y; sab += x * y; }
+  if (n < minOv) return -1;
+  const cov = sab - sa * sb / n, va = saa - sa * sa / n, vb = sbb - sb * sb / n;
+  return va > 1e-9 && vb > 1e-9 ? cov / Math.sqrt(va * vb) : -1;
+}
+function peakCorr(p, q) { if (!p?.length || p.length !== q?.length) return -1; let n = p.length, sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0; for (let i = 0; i < n; i++) { sa += p[i]; sb += q[i]; saa += p[i] * p[i]; sbb += q[i] * q[i]; sab += p[i] * q[i]; } const c = sab - sa * sb / n, va = saa - sa * sa / n, vb = sbb - sb * sb / n; return va > 1e-9 && vb > 1e-9 ? c / Math.sqrt(va * vb) : -1; }
+function findDupes(items, notSame) {
+  const P = items.map(b => ({ ...b, c: contour(b), v: b.feats ? vec(b.feats) : null, bn: baseName(b.name), tb: b.bpm ? (b.bpm < 100 ? b.bpm * 2 : b.bpm) : 0 }));
+  const pairs = [], skip = new Set(notSame || []);
+  for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+    const a = P[i], b = P[j]; if (skip.has(a.id + '|' + b.id) || skip.has(b.id + '|' + a.id)) continue;
+    if (!a.c || !b.c || !a.v || !b.v) continue;
+    const dv = dist(a.v, b.v), dd = Math.abs(a.dur - b.dur), sameName = a.bn && a.bn === b.bn;
+    // for "same audio" ignore overall loudness and squash: a re-export a few dB quieter is still the same beat
+    const dvs = dist(a.v.map((x, k) => k === 3 || k === 4 ? 0 : x), b.v.map((x, k) => k === 3 || k === 4 ? 0 : x));
+    // same audio: the loudness shape lines up second for second AND the sound measurements match
+    // (file size alone proves nothing: constant-bitrate MP3s of equal length have equal sizes)
+    if (dd < 1.5 && dvs < 0.3) {
+      const r = corrAt(a.c, b.c, 0, 8), r2 = peakCorr(a.peaks, b.peaks);
+      if (r > 0.97 && r2 > 0.97 && dvs < 0.12) { pairs.push({ a: a.id, b: b.id, kind: 'same', why: a.size && a.size === b.size ? 'Identical file' : 'Same audio, different file', s: +Math.min(r, r2).toFixed(3) }); continue; }
+    }
+    const bpmOk = a.tb && b.tb && Math.abs(a.tb - b.tb) <= 1.5;
+    if (!bpmOk || dv > (sameName ? 0.9 : 0.6)) continue;
+    // a version: same tempo and sound, with the arrangement lining up somewhere (allowing a longer/shorter intro)
+    let best = -1; const maxLag = Math.min(40, Math.floor(Math.max(a.c.length, b.c.length) / 2));
+    for (let lag = -maxLag; lag <= maxLag; lag++) { const r = corrAt(a.c, b.c, lag, 40); if (r > best) best = r; }
+    if (best > (sameName ? 0.6 : 0.88)) pairs.push({ a: a.id, b: b.id, kind: 'version', why: sameName ? 'Same name and tempo, similar sound' : 'Same tempo, sound and arrangement', s: +best.toFixed(3) });
+  }
+  // join pairs into groups
+  const parent = new Map(), find = x => { while (parent.get(x) !== x) x = parent.get(x); return x; };
+  for (const p of pairs) for (const x of [p.a, p.b]) if (!parent.has(x)) parent.set(x, x);
+  for (const p of pairs) parent.set(find(p.a), find(p.b));
+  const groups = new Map();
+  for (const p of pairs) { const r = find(p.a); if (!groups.has(r)) groups.set(r, { ids: new Set(), pairs: [] }); const g = groups.get(r); g.ids.add(p.a); g.ids.add(p.b); g.pairs.push(p); }
+  return [...groups.values()].map(g => ({ ids: [...g.ids], kind: g.pairs.every(p => p.kind === 'same') ? 'same' : 'version', why: [...new Set(g.pairs.map(p => p.why))].join(' · '), pairs: g.pairs }))
+    .sort((x, y) => (x.kind === 'same' ? 0 : 1) - (y.kind === 'same' ? 0 : 1));
+}
+
 // ---------- descriptive tags from measured features ----------
 // Each rule returns a 0..1 score and the reason shown to the producer.
 const clamp = v => Math.max(0, Math.min(1, v));
@@ -1195,6 +1251,8 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typ
         // rank beats by how close they sound to a reference (same measurements the tags use)
         const v = vec(m.feats), list = m.others.map(o => { const w = vec(o.feats); return { id: o.id, d: +dist(v, w).toFixed(3), diff: v.map((x, i) => +Math.abs(x - w[i]).toFixed(2)), lvl: w.map(x => +x.toFixed(2)) }; }).sort((a, b) => a.d - b.d);
         self.postMessage({ id: m.id, ok: true, r: { list, v: v.map(x => +x.toFixed(2)) } });
+      } else if (m.op === 'dupes') {
+        self.postMessage({ id: m.id, ok: true, r: findDupes(m.items, m.notSame) });
       } else if (m.op === 'retag') {
         self.postMessage({ id: m.id, ok: true, r: { auto: soundTags(m.feats), learned: learnedTags(m.feats, m.others || []) } });
       }
@@ -1224,6 +1282,7 @@ const ic = {
   spark: '',
   all: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="3.5" width="7" height="7"/><rect x="13.5" y="3.5" width="7" height="7"/><rect x="3.5" y="13.5" width="7" height="7"/><rect x="13.5" y="13.5" width="7" height="7"/></svg>',
   inbox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 13h5l1.5 3h5l1.5-3h5"/><path d="M5.5 5h13L21 13v7H3v-7z"/></svg>',
+  dupe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="7.5" width="11" height="13"/><path d="M8.5 7.5v-4h12v13h-6"/></svg>',
   cut: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 12h2M7 9v6M17 9v6M19 12h2"/><path d="M10 5v14M14 5v14"/></svg>',
   art: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><rect x="3.5" y="3.5" width="17" height="17"/><path d="M3.5 16l5-5 4 4 3-3 5 5"/><circle cx="15.5" cy="8.5" r="1.5"/></svg>',
   match: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 11v2"/><circle cx="18" cy="18" r="3"/><path d="m20.2 20.2 1.8 1.8"/></svg>',
@@ -1418,7 +1477,7 @@ async function pump() {
     }
     S.done++; save(); patchCard(b); if (S.sel === b.id) drawDrawer();
   }
-  S.busy = false; S.done = 0; S.total = 0; progress(); render();
+  S.busy = false; S.done = 0; S.total = 0; progress(); render(); refreshDupes();
 }
 function applyAnalysis(b, r) {
   if (!b.bpmLock) { b.bpm = r.bpm; b.bpmSrc = r.bpmSrc; }
@@ -1652,6 +1711,7 @@ function renderNav() {
   $('navs').innerHTML = `
     <button class="nav" data-go="all" aria-current="${S.view === 'all'}">${ic.all}All beats<span class="n">${L.beats.length}</span></button>
     <button class="nav" data-act="match">${ic.match}Match a sound</button>
+    <button class="nav" data-go="dupes" aria-current="${S.view === 'dupes'}">${ic.dupe}Doubles${S.dupes?.length ? `<span class="badge">${S.dupes.length}</span>` : ''}</button>
     <button class="nav" data-go="inbox" aria-current="${S.view === 'inbox'}">${ic.inbox}New beats${L.inbox.length ? `<span class="badge">${L.inbox.length}</span>` : '<span class="n">0</span>'}</button>
     <div class="sh">Collections<button id="newCol" aria-label="New collection">${ic.plus}</button></div>
     ${L.collections.map(c => `<button class="nav" data-go="col:${c.id}" aria-current="${S.view === 'col:' + c.id}"><span class="dot" style="background:${esc(c.color)}"></span>${esc(c.name)}<span class="n">${L.beats.filter(b => b.cols.includes(c.id)).length}</span></button>`).join('') || '<div class="hint">Group beats like "For sale" or "Favorites".</div>'}
@@ -1666,6 +1726,7 @@ function render() {
   $('title').textContent = S.view === 'inbox' ? 'New beats' : S.match ? 'Like “' + S.match.name + '”' : col ? col.name : S.tag ? '#' + S.tag : 'All beats';
   $('titleN').textContent = '';
   if (S.view === 'inbox') { c.innerHTML = inboxHTML(); return; }
+  if (S.view === 'dupes') { $('title').textContent = 'Doubles'; c.innerHTML = dupesHTML(); return; }
   if (!S.lib.beats.length) { c.innerHTML = heroHTML(); return; }
   const list = visible();
   $('titleN').textContent = String(list.length).padStart(2, '0');
@@ -2213,6 +2274,44 @@ async function snipModal(b) {
   };
 }
 
+// ============ duplicates & versions ============
+// fold several beats into the first one: files, your tags and collections all move over
+function mergeBeats(list) {
+  const keep = list[0];
+  for (const b of list.slice(1)) {
+    for (const f of b.files) if (!keep.files.some(x => x.path === f.path)) keep.files.push(f);
+    for (const t of b.tags) if (t.src === 'you' && !keep.tags.some(x => x.t === t.t)) keep.tags.push(t);
+    for (const c of b.cols) if (!keep.cols.includes(c)) keep.cols.push(c);
+  }
+  const gone = new Set(list.slice(1).map(b => b.id)); S.lib.beats = S.lib.beats.filter(b => !gone.has(b.id));
+  for (const id of gone) S.picked.delete(id);
+  return keep;
+}
+let dupeTimer = 0;
+function refreshDupes(now) {
+  clearTimeout(dupeTimer);
+  dupeTimer = setTimeout(async () => {
+    if (!S.lib || S.demo || S.tourDemo) return;
+    const items = S.lib.beats.filter(b => b.feats && b.peaks?.length && b.dur).map(b => ({ id: b.id, name: b.name, dur: b.dur, bpm: b.bpm, peaks: Array.from(b.peaks), feats: b.feats, size: b.files.find(f => f.kind === 'audio')?.size }));
+    try { S.dupes = await askM({ op: 'dupes', items, notSame: S.lib.notSame || [] }); } catch { S.dupes = []; }
+    S.dupes = S.dupes.filter(g => g.ids.every(id => S.lib.beats.some(b => b.id === id)));
+    renderNav(); if (S.view === 'dupes') render();
+  }, now ? 0 : 1500);
+}
+function dupesHTML() {
+  const G = S.dupes;
+  if (G == null) return `<div class="empty"><div><h2>Listening for doubles…</h2><p>Comparing every beat with every other one.</p></div></div>`;
+  if (!G.length) return `<div class="empty"><div><h2>No doubles found</h2><p>Stash compared all ${S.lib.beats.length} beats by sound: no copies of the same audio, and no versions of the same idea. It checks again whenever you add beats.</p></div></div>`;
+  const row = b => `<div class="drow"><button class="ib" data-play="${b.id}" aria-label="Play ${esc(b.name)}">${P.id === b.id && !A.paused ? ic.pause : ic.play}</button>
+      <div class="fn"><b>${esc(b.name)}</b><span>${catNo(b)} · ${esc(dirOf(b.files[0].path).split(/[\\/]/).filter(Boolean).slice(-2).join(' / '))} · ${b.dur ? fmtT(b.dur) : ''}${b.bpm ? ' · ' + Math.round(b.bpm) + ' BPM' : ''}${b.key ? ' · ' + keyName(b.key) : ''}</span></div>
+      <span class="fts">${esc([...new Set(b.files.map(kindLabel))].join(' + '))}</span><button class="mini" data-open="${b.id}">Open</button></div>`;
+  return `<div class="inbox dupes"><div class="ihead"><span style="color:var(--mut);margin-right:auto">${G.length} group${G.length > 1 ? 's' : ''} found by listening, not by name. Merging puts all the files under one beat; nothing on your computer is deleted.</span></div>
+    ${G.map((g, gi) => { const bs = g.ids.map(id => S.lib.beats.find(b => b.id === id)).filter(Boolean).sort((a, b) => (a.cat || 0) - (b.cat || 0)); return `<section class="dgrp">
+      <div class="dgh"><span class="tape${g.kind === 'same' ? ' learned' : ''}">${g.kind === 'same' ? 'Same audio' : 'Versions'}</span><span>${esc(g.kind === 'same' ? `${bs.length} copies of one beat` : `${bs.length} versions of one idea`)} · ${esc(g.why)}</span>
+        <button class="btn ghost" data-dnot="${gi}" style="height:32px;margin-left:auto">Not the same</button><button class="btn" data-dmerge="${gi}" style="height:32px">Merge into ${esc(bs[0].name)}</button></div>
+      ${bs.map(row).join('')}</section>`; }).join('')}</div>`;
+}
+
 // ============ upload info: titles, descriptions and tags for YouTube / BeatStars ============
 const GENRES = ['rage', 'pluggnb', 'hyperpop', 'jerk', 'boom bap'];
 const cap = s => s.replace(/\b\w/g, c => c.toUpperCase());
@@ -2342,6 +2441,17 @@ document.addEventListener('click', async e => {
   if (d.act === 'watch') { closeModal(); return watchFlow(); }
   if (d.act === 'addAll') return acceptInbox(S.lib.inbox.slice());
   if (d.act === 'ignoreAll') { S.lib.ignored.push(...S.lib.inbox.map(i => i.path)); S.lib.inbox = []; save(); render(); return; }
+  if (d.dmerge != null) {
+    const g = S.dupes[+d.dmerge], bs = g.ids.map(id => S.lib.beats.find(b => b.id === id)).filter(Boolean).sort((a, b) => (a.cat || 0) - (b.cat || 0));
+    const keep = mergeBeats(bs); S.dupes.splice(+d.dmerge, 1); save(); render(); renderNav(); refreshDupes();
+    toast(`Merged ${bs.length} into ${keep.name}`, 'Open', () => select(keep.id)); return;
+  }
+  if (d.dnot != null) {
+    const g = S.dupes[+d.dnot]; S.lib.notSame = S.lib.notSame || [];
+    for (const p of g.pairs) S.lib.notSame.push(p.a + '|' + p.b);
+    S.dupes.splice(+d.dnot, 1); save(); render(); renderNav(); toast("Got it. Stash won't pair those again."); return;
+  }
+  if (d.open) return select(d.open);
   if (d.act === 'clearMatch') { S.match = null; S.anim = true; render(); return; }
   if (d.act === 'colRename' || d.act === 'colDelete') {
     const c = S.lib.collections.find(x => x.id === S.view.slice(4)); if (!c) return;
@@ -2425,7 +2535,7 @@ document.addEventListener('keydown', e => {
   if (e.key === ' ' && !typing && P.url) { e.preventDefault(); A.paused ? A.play().catch(() => {}) : A.pause(); }
   if (e.key === 'Enter' && document.activeElement?.classList.contains('card')) select(document.activeElement.dataset.id);
 });
-function go(v) { S.match = null; S.anim = true; document.body.classList.remove('menu'); clearPicks(true); S.view = v; S.tag = null; S.shown = 120; render(); $('scroll').scrollTop = 0; }
+function go(v) { S.match = null; S.anim = true; if (v === 'dupes') refreshDupes(true); document.body.classList.remove('menu'); clearPicks(true); S.view = v; S.tag = null; S.shown = 120; render(); $('scroll').scrollTop = 0; }
 $('q').oninput = e => { S.anim = true; S.q = e.target.value; S.shown = 120; if (S.view === 'inbox') S.view = 'all'; render(); };
 $('bmin').oninput = e => { S.anim = true; S.bmin = e.target.value; render(); };
 $('bmax').oninput = e => { S.anim = true; S.bmax = e.target.value; render(); };
@@ -2500,13 +2610,7 @@ $('selMerge').onclick = () => {
     <div class="mact"><button class="btn ghost" id="mgNo">Cancel</button><button class="btn" id="mgYes">Merge</button></div>`);
   $('mgNo').onclick = closeModal;
   $('mgYes').onclick = () => {
-    for (const b of list.slice(1)) {
-      for (const f of b.files) if (!keep.files.some(x => x.path === f.path)) keep.files.push(f);
-      for (const t of b.tags) if (t.src === 'you' && !keep.tags.some(x => x.t === t.t)) keep.tags.push(t);
-      for (const c of b.cols) if (!keep.cols.includes(c)) keep.cols.push(c);
-    }
-    const gone = new Set(list.slice(1).map(b => b.id)); S.lib.beats = S.lib.beats.filter(b => !gone.has(b.id));
-    closeModal(); clearPicks(); save(); render(); select(keep.id); toast(`Merged into ${keep.name}`);
+    mergeBeats(list); closeModal(); clearPicks(); save(); render(); select(keep.id); refreshDupes(); toast(`Merged into ${keep.name}`);
   };
 };
 $('selAll').onclick = () => { for (const b of visible()) S.picked.add(b.id); syncPicks(); };
@@ -2767,7 +2871,7 @@ async function start() {
   S.desktop.app.dock.setIcon(drawIcon(S.lib.settings.accent)).catch(() => {});
   if (!S.lib.settings.tourDone) showIntro();
   await catchUp();
-  save(); render();
+  save(); render(); refreshDupes();
 }
 // finish anything cut off last time, and re-listen where Stash's listening got better (your edits are kept)
 async function catchUp() {
@@ -2788,7 +2892,7 @@ async function catchUp() {
 }
 window.__stash = S;
 // handles for automated testing
-window.__stashApi = { snipModal, importFlow, select, uploadInfo, artModal, matchModal, settings, phoneFlow, go, syncPicks, newCollection, toast, startTour, endTour, clearPicks, closeModal, applyTheme, save, render, drawDrawer, cur, watchFlow };
+window.__stashApi = { refreshDupes, snipModal, importFlow, select, uploadInfo, artModal, matchModal, settings, phoneFlow, go, syncPicks, newCollection, toast, startTour, endTour, clearPicks, closeModal, applyTheme, save, render, drawDrawer, cur, watchFlow };
 boot();
 }
 </script>
