@@ -2338,29 +2338,95 @@ function drawArt(cv, b, o) {
     fit.lines.forEach((ln, i) => g.fillText(ln, pad - fit.size * 0.04, y + fit.size * 0.86 + i * lh));
   }
 }
+// ============ beat artwork in the cover styles (the classic Studio/Paper/Tape looks stay available) ============
+const ART_CLASSIC = [['label', 'Studio'], ['paper', 'Paper'], ['ctape', 'Classic tape']];
+const ART_DEF = { fmt: 'yt', style: 'sticker', type: true, prod: true, specs: true, wave: true, bg: 'mesh', dark: false, col: 'acc', font: 'wide', size: 100, tilt: 3, spark: false, frame: false, grain: false, seed: 11, hueMode: 'key', hue: 320, look: 2 };
+function artSettings() {
+  const st = S.lib.settings.art || (S.lib.settings.art = {});
+  if (!st.look) { Object.assign(st, { ...ART_DEF, fmt: st.fmt || 'yt', type: st.type ?? true, prod: st.prod ?? true }); }
+  for (const [k, v] of Object.entries(ART_DEF)) if (st[k] === undefined) st[k] = v;
+  return st;
+}
+const artHue = (b, st) => st.hueMode === 'key' ? (hueOf(b.key) ?? 330) + ([...String(b.id)].reduce((a, c) => a * 31 + c.charCodeAt(0) & 1023, 7) % 50 - 25) : st.hue;
+function drawArtX(cv, b, st, img) {
+  const [W, H] = ART_FMT[st.fmt], g = cv.getContext('2d'); cv.width = W; cv.height = H;
+  const k = { hue: (artHue(b, st) % 360 + 360) % 360, photo: img }, o = { ...st, bg: st.bg === 'photo' && !img ? 'mesh' : st.bg };
+  kitBg(g, W, H, k, o);
+  const u = Math.min(W, H) / 720, pad = Math.round(54 * u), ink = '#121016', acc = S.lib.settings.accent || '#ff3fa4', L = artLines(b);
+  const darkish = o.dark || o.bg === 'photo', pillBg = darkish ? 'rgba(18,16,22,.78)' : 'rgba(255,255,255,.9)', pillFg = darkish ? '#fff' : ink;
+  if (o.frame) { g.strokeStyle = darkish ? 'rgba(255,255,255,.7)' : 'rgba(18,16,22,.75)'; g.lineWidth = 4 * u; g.beginPath(); g.roundRect(pad * 0.5, pad * 0.5, W - pad, H - pad, 30 * u); g.stroke(); }
+  if (o.spark) kitSparkles(g, W, H, o, k);
+  const ph = Math.round(46 * u), pf = `800 ${Math.round(22 * u)}px Montserrat`;
+  // the type beat line and producer name share the top row when they fit, else the name drops a row
+  g.font = pf; const tW = st.type && L.type ? g.measureText(L.type.toUpperCase()).width + 36 * u : 0, pW = st.prod && L.prod ? g.measureText(('prod. ' + L.prod).toUpperCase()).width + 36 * u : 0;
+  const twoRows = tW && pW && tW + pW + 16 * u > W - 2 * pad;
+  if (tW) kitPill(g, pad, pad, L.type.toUpperCase(), pf, pillBg, pillFg, 18 * u, ph);
+  if (pW) kitPill(g, twoRows ? pad : W - pad, twoRows ? pad + ph + 10 * u : pad, ('prod. ' + L.prod).toUpperCase(), pf, darkish ? '#fff' : ink, darkish ? ink : '#fff', 18 * u, ph, twoRows ? 'left' : 'right');
+  // waveform strip from the beat itself
+  const story = st.fmt === 'st', land = st.fmt === 'yt';
+  const waveH = (story ? 230 : land ? 120 : 170) * u, specH = st.specs ? ph : 0;
+  const bottom = H - pad - (specH ? specH + 22 * u : 0), waveY = bottom - waveH;
+  if (st.wave) {
+    const peaks = b.peaks?.length ? b.peaks : Array.from({ length: 160 }, (_, i) => 0.3 + 0.5 * Math.abs(Math.sin(i * 0.4)));
+    const n = land ? 110 : 80, bw = (W - 2 * pad) / n;
+    for (let i = 0; i < n; i++) {
+      const v = peaks[Math.floor(i / n * peaks.length)] || 0.1, h = Math.max(3 * u, v * waveH);
+      g.fillStyle = i / n < 0.38 ? acc : darkish ? 'rgba(255,255,255,.55)' : 'rgba(18,16,22,.32)';
+      g.beginPath(); g.roundRect(pad + i * bw + bw * 0.2, waveY + (waveH - h) / 2, bw * 0.6, h, bw * 0.3); g.fill();
+    }
+  }
+  if (st.specs) {
+    let x = pad; const sf = `800 ${Math.round(24 * u)}px Montserrat`;
+    for (const t of [b.bpm ? Math.round(b.bpm) + ' BPM' : null, b.key ? keyLong(b.key).toUpperCase() : null, b.key ? camelot(b.key) : null].filter(Boolean)) x += kitPill(g, x, H - pad - ph, t, sf, x === pad ? (darkish ? '#fff' : ink) : pillBg, x === pad ? (darkish ? ink : '#fff') : pillFg, 18 * u, ph) + 10 * u;
+  }
+  // the beat name
+  const top = pad + ph * (twoRows ? 2 : 1) + (twoRows ? 10 * u : 0) + 26 * u, boxBottom = st.wave ? waveY - 26 * u : bottom - 20 * u, boxH = Math.max(80 * u, boxBottom - top);
+  const minimal = o.style === 'minimal';
+  kitTitle(g, b.name, W / 2, top + boxH / 2, W - pad * (minimal ? 2 : 2.4), boxH, (land ? 170 : story ? 200 : 210) * u, o, k, minimal ? 'left' : 'center');
+  if (o.grain) kitGrain(g, W, H);
+}
+function artControlsHTML(st) {
+  const chip = (attr, v, l, on) => `<button class="tape${on ? '' : ' auto'}" data-${attr}="${v}" aria-pressed="${on}">${l}</button>`, classic = ART_CLASSIC.some(c => c[0] === st.style);
+  return `<div class="kf"><span>Title style</span><div class="kchips">${COV_STYLES.map(([v, l]) => chip('astyle', v, l, st.style === v)).join('')}${ART_CLASSIC.map(([v, l]) => chip('astyle', v, l, st.style === v)).join('')}</div></div>
+    ${classic ? '<p class="note" style="margin:10px 0 0">The classic looks have their own fixed colors. Pick any other style for backgrounds, fonts and colors.</p>' : `
+    <div class="kf"><span>Background</span><div class="kchips">${COV_BGS.map(([v, l]) => chip('abg', v, l, st.bg === v)).join('')}${chip('adark', 1, 'Dark', st.dark)}</div></div>
+    <div class="kf"><span>Color</span><div class="kchips">${chip('ahm', 'key', "From the beat's key", st.hueMode === 'key')}${chip('ahm', 'pick', 'Pick my own', st.hueMode !== 'key')}</div>${st.hueMode === 'key' ? '' : `<input type="range" id="aHue" class="hue" min="0" max="359" value="${st.hue}" aria-label="Artwork color">`}</div>
+    <div class="kf"><span>Title color</span><div class="kchips">${COV_COLS.map(([v, l]) => chip('acol', v, l, st.col === v)).join('')}</div></div>
+    <div class="kf"><span>Font</span><div class="kchips">${COV_FONTS.map(([v, l]) => chip('afont', v, l, st.font === v)).join('')}</div></div>
+    <div class="kf two"><label><span>Title size <b class="sv" id="aSizeV">${st.size}%</b></span><input type="range" id="aSize" min="60" max="130" value="${st.size}"></label><label><span>Tilt <b class="sv" id="aTiltV">${st.tilt}°</b></span><input type="range" id="aTilt" min="-8" max="8" value="${st.tilt}"></label></div>`}
+    <div class="kf"><span>Show</span><div class="kchips">${[['type', 'Type beat line'], ['prod', 'Producer name'], ...(classic ? [] : [['specs', 'BPM and key'], ['wave', 'Waveform'], ['spark', 'Sparkles'], ['frame', 'Frame'], ['grain', 'Grain']])].map(([v, l]) => chip('atog', v, l, !!st[v])).join('')}</div></div>`;
+}
 async function artModal(b) {
-  const st = S.lib.settings.art || (S.lib.settings.art = { fmt: 'yt', style: 'label', type: true, prod: true });
-  let img = null;
+  const st = artSettings(); let img = null;
   modal(`<h2>Artwork</h2><p>A thumbnail and cover for <b>${esc(b.name)}</b>, drawn from the beat itself.</p>
-    <div class="artbar"><div class="seg" id="aFmt">${Object.entries(ART_FMT).map(([k, v]) => `<button data-fmt="${k}" aria-pressed="${st.fmt === k}">${v[2]}</button>`).join('')}</div>
-      <div class="seg" id="aSty">${[['label', 'Label'], ['paper', 'Paper'], ['tape', 'Tape']].map(([k, l]) => `<button data-sty="${k}" aria-pressed="${st.style === k}">${l}</button>`).join('')}</div></div>
-    <div class="artwrap" id="aWrap"><canvas id="aCv"></canvas></div>
-    <div class="upin" style="margin-top:12px"><label class="chk"><input type="checkbox" id="aType"${st.type ? ' checked' : ''}> Type beat line</label><label class="chk"><input type="checkbox" id="aProd"${st.prod ? ' checked' : ''}> Producer name</label>
-      <button class="btn ghost" id="aImg" style="height:34px">Add a photo</button><input type="file" id="aImgIn" accept="image/*" hidden></div>
+    <div class="artbar"><div class="seg" id="aFmt">${Object.entries(ART_FMT).map(([k, v]) => `<button data-fmt="${k}" aria-pressed="${st.fmt === k}">${v[2]}</button>`).join('')}</div><span style="flex:1"></span><button class="mini" id="aShuf">${ic.redo}Shuffle look</button><button class="mini" id="aImg">${ic.up}Add a photo</button><input type="file" id="aImgIn" accept="image/*" hidden></div>
+    <div class="artgrid"><div class="artwrap" id="aWrap"><canvas id="aCv"></canvas></div><div class="artctl" id="aCtl">${artControlsHTML(st)}</div></div>
     <p class="note" id="aNote"></p>
     <div class="mact"><button class="btn ghost" id="aClose">Close</button><button class="btn" id="aSave">${ic.down}Download PNG</button></div>`);
-  $('mbox').classList.add('wide');
+  $('mbox').classList.add('wide', 'artm');
   const L = artLines(b);
   $('aNote').textContent = !L.type ? 'Tip: type artist names in Upload info to get a "type beat" line here.' : !L.prod ? 'Tip: add your producer name in Upload info to show it here.' : '';
+  await kitFonts();
   try { await Promise.all(['400 80px "Archivo Black"', '400 20px "Anonymous Pro"', '700 20px "Anonymous Pro"'].map(f => document.fonts.load(f))); } catch {}
-  const draw = () => { drawArt($('aCv'), b, { ...st, img }); $('aWrap').dataset.fmt = st.fmt; };
+  let raf = 0;
+  const draw = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const cv = $('aCv'); if (!cv) return; if (ART_CLASSIC.some(c => c[0] === st.style)) drawArt(cv, b, { ...st, style: st.style === 'ctape' ? 'tape' : st.style, img }); else drawArtX(cv, b, st, img); $('aWrap').dataset.fmt = st.fmt; }); };
+  const redo = () => { save(); $('aCtl').innerHTML = artControlsHTML(st); draw(); };
   draw();
   $('aFmt').onclick = e => { const k = e.target.closest('[data-fmt]')?.dataset.fmt; if (!k) return; st.fmt = k; $('aFmt').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.fmt === k)); save(); draw(); };
-  $('aSty').onclick = e => { const k = e.target.closest('[data-sty]')?.dataset.sty; if (!k) return; st.style = k; $('aSty').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.sty === k)); save(); draw(); };
-  $('aType').onchange = () => { st.type = $('aType').checked; save(); draw(); };
-  $('aProd').onchange = () => { st.prod = $('aProd').checked; save(); draw(); };
-  $('aImg').onclick = () => img ? (img = null, $('aImg').textContent = 'Add a photo', draw()) : $('aImgIn').click();
-  $('aImgIn').onchange = () => { const f = $('aImgIn').files[0]; if (!f) return; const im = new Image(); im.onload = () => { img = im; $('aImg').textContent = 'Remove photo'; draw(); }; im.src = URL.createObjectURL(f); };
+  $('aCtl').onclick = e => {
+    const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
+    if (d.astyle) st.style = d.astyle; else if (d.abg) { st.bg = d.abg; if (d.abg === 'photo' && !img) $('aImgIn').click(); } else if (d.adark) st.dark = !st.dark;
+    else if (d.ahm) st.hueMode = d.ahm; else if (d.acol) st.col = d.acol; else if (d.afont) st.font = d.afont; else if (d.atog) st[d.atog] = !st[d.atog]; else return;
+    redo();
+  };
+  $('aCtl').oninput = e => {
+    const id = e.target.id, v = +e.target.value;
+    if (id === 'aHue') st.hue = v; else if (id === 'aSize') { st.size = v; $('aSizeV').textContent = v + '%'; } else if (id === 'aTilt') { st.tilt = v; $('aTiltV').textContent = v + '°'; } else return;
+    save(); draw();
+  };
+  $('aShuf').onclick = () => { const k = { hue: st.hue, cov: { ...st } }; covShuffle(k); Object.assign(st, k.cov, { hue: k.hue, hueMode: Math.random() < 0.5 ? 'key' : 'pick' }); if (st.bg === 'photo' && !img) st.bg = 'mesh'; redo(); };
+  $('aImg').onclick = () => { if (img) { img = null; $('aImg').innerHTML = `${ic.up}Add a photo`; if (st.bg === 'photo') st.bg = 'mesh'; redo(); } else $('aImgIn').click(); };
+  $('aImgIn').onchange = () => { const f = $('aImgIn').files[0]; if (!f) return; const im = new Image(); im.onload = () => { img = im; $('aImg').innerHTML = `${ic.x}Remove photo`; if (!ART_CLASSIC.some(c => c[0] === st.style)) st.bg = 'photo'; redo(); }; im.src = URL.createObjectURL(f); };
   $('aClose').onclick = closeModal;
   $('aSave').onclick = () => $('aCv').toBlob(bl => { const a = document.createElement('a'); a.href = URL.createObjectURL(bl); a.download = `${b.name.replace(/[^\w\- ()]+/g, '').trim() || 'beat'} ${ART_FMT[st.fmt][2].toLowerCase()}.png`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }, 'image/png');
 }
@@ -3056,7 +3122,7 @@ function covControlsHTML(k) {
     <div class="kf"><span>Color</span><input type="range" id="kHue" class="hue" min="0" max="359" value="${k.hue % 360}" aria-label="Cover color"></div>
     <div class="kf"><span>Title color</span><div class="kchips">${COV_COLS.map(([v, l]) => chip('ccol', v, l, o.col === v)).join('')}<input type="color" id="kCol" value="${/^#/.test(o.col) && !COV_COLS.some(c => c[0] === o.col) ? o.col : '#7c5cff'}" aria-label="Custom title color"></div></div>
     <div class="kf"><span>Font</span><div class="kchips">${COV_FONTS.map(([v, l]) => chip('cfont', v, l, o.font === v)).join('')}</div></div>
-    <div class="kf two"><label><span>Title size</span><input type="range" id="kSize" min="60" max="130" value="${o.size}"></label><label><span>Tilt</span><input type="range" id="kTilt" min="-8" max="8" value="${o.tilt}"></label></div>
+    <div class="kf two"><label><span>Title size <b class="sv" id="kSizeV">${o.size}%</b></span><input type="range" id="kSize" min="60" max="130" value="${o.size}"></label><label><span>Tilt <b class="sv" id="kTiltV">${o.tilt}°</b></span><input type="range" id="kTilt" min="-8" max="8" value="${o.tilt}"></label></div>
     <div class="kf two"><label><span>Line under the title</span><input id="kSub" value="${esc(o.sub)}" placeholder="Vol. 2" autocomplete="off"></label><label><span>Sound count text</span><input id="kCount" value="${esc(o.count)}" placeholder="Auto" autocomplete="off"></label></div>
     <div class="kf"><span>Show</span><div class="kchips">${[['type', 'Kit type'], ['prod', 'Producer name'], ['tags', "What's inside"], ['cnt', 'Sound count'], ['spark', 'Sparkles'], ['frame', 'Frame'], ['grain', 'Grain']].map(([v, l]) => chip('ctog', v, l, o[v])).join('')}</div></div>
   </details>`;
@@ -3153,7 +3219,7 @@ function kitWire() {
   const covRedraw = () => { kitKeep(); $('kCovBox').innerHTML = covControlsHTML(k); kitCoverPreview(); };
   $('kit').addEventListener('input', e => {
     const id = e.target.id, o = covOf(k);
-    if (id === 'kHue') k.hue = +e.target.value; else if (id === 'kSize') o.size = +e.target.value; else if (id === 'kTilt') o.tilt = +e.target.value;
+    if (id === 'kHue') k.hue = +e.target.value; else if (id === 'kSize') { o.size = +e.target.value; $('kSizeV').textContent = o.size + '%'; } else if (id === 'kTilt') { o.tilt = +e.target.value; $('kTiltV').textContent = o.tilt + '°'; }
     else if (id === 'kSub') o.sub = e.target.value; else if (id === 'kCount') o.count = e.target.value;
     else if (id === 'kCol') { o.col = e.target.value; kitKeep(); document.querySelectorAll('[data-ccol]').forEach(b => { b.setAttribute('aria-pressed', false); b.classList.add('auto'); }); kitCoverPreview(); return; }
     else return;
@@ -4246,6 +4312,15 @@ span.kpl.ft{width:38px;font-size:8.5px;padding:0;background:var(--p2)}
 .askempty{padding:26px 6px;display:grid;gap:4px}.askempty b{font-size:15px}.askempty span{color:var(--mut);font-size:13.5px}
 .mbox.ask .mlist{max-height:48vh;margin-top:10px}
 .btn[hidden],.mini[hidden]{display:none!important}
+.sv{color:var(--acc);font-weight:800;letter-spacing:.04em;margin-left:4px}
+.mbox.artm{width:min(1120px,100%)}
+.artgrid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(270px,1fr);gap:16px;align-items:start}
+.artctl{max-height:62vh;overflow:auto;background:var(--p2);border-radius:var(--r2);padding:2px 14px 14px}
+.artctl .kf{margin-top:14px}
+.artctl input.hue{width:100%;margin-top:8px;height:20px;appearance:none;-webkit-appearance:none;background:linear-gradient(90deg,hsl(0 90% 70%),hsl(60 90% 70%),hsl(120 90% 70%),hsl(180 90% 70%),hsl(240 90% 70%),hsl(300 90% 70%),hsl(359 90% 70%));border-radius:999px;outline:0}
+.artctl input.hue::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:999px;background:#fff;box-shadow:0 0 0 2px var(--ink),0 2px 6px rgba(0,0,0,.3)}
+.artbar{align-items:center}
+@media(max-width:860px){.artgrid{grid-template-columns:1fr}.artctl{max-height:none}}
 </style>
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
