@@ -2612,11 +2612,11 @@ function kitKind(name) {
 function kitState() {
   if (!S.kit) {
     const k = S.lib.settings.kit || {};
-    S.kit = { name: k.name || '', tag: k.tag ?? (S.lib.settings.upload?.prod || ''), type: k.type || 'Drum Kit', naming: k.naming || 'tag', terms: k.terms || 'rf', custom: k.custom || '', hue: k.hue ?? 320, demo: !!k.demo, demoN: k.demoN || 3, cover: k.cover ?? true, items: [], queue: [], busy: false, done: 0, skipped: 0 };
+    S.kit = { name: k.name || '', tag: k.tag ?? (S.lib.settings.upload?.prod || ''), type: k.type || 'Drum Kit', naming: k.naming || 'tag', terms: k.terms || 'rf', custom: k.custom || '', hue: k.hue ?? 320, demo: !!k.demo, demoN: k.demoN || 3, cover: k.cover ?? true, cov: Object.assign({}, k.cov || {}), covOpen: k.covOpen ?? true, items: [], queue: [], busy: false, done: 0, skipped: 0 };
   }
   return S.kit;
 }
-function kitKeep() { const k = S.kit; S.lib.settings.kit = { name: k.name, tag: k.tag, type: k.type, naming: k.naming, terms: k.terms, custom: k.custom, hue: k.hue, demo: k.demo, demoN: k.demoN, cover: k.cover }; save(); }
+function kitKeep() { const k = S.kit; S.lib.settings.kit = { name: k.name, tag: k.tag, type: k.type, naming: k.naming, terms: k.terms, custom: k.custom, hue: k.hue, demo: k.demo, demoN: k.demoN, cover: k.cover, cov: k.cov, covOpen: k.covOpen }; save(); }
 let kitN = 0;
 function kitAdd(list) {
   const k = kitState(), seen = new Set(k.items.map(i => i.path + '|' + i.file.size));
@@ -2769,86 +2769,243 @@ async function kitExport() {
   btn.disabled = false; btn.innerHTML = `${ic.down}Download kit (.zip)`;
 }
 // ---------- cover art + contents post, in Stash's own look ----------
-async function kitFonts() { try { await Promise.all(['400 120px "Stash Wide"', '800 40px Montserrat', '600 30px Montserrat'].map(f => document.fonts.load(f))); } catch {} }
+async function kitFonts() { try { await Promise.all(['400 120px "Stash Wide"', '400 120px "Archivo Black"', '900 120px Montserrat', '800 40px Montserrat', '600 30px Montserrat', '700 60px "Anonymous Pro"'].map(f => document.fonts.load(f))); } catch {} }
+const COV_STYLES = [['sticker', 'Sticker'], ['chrome', 'Chrome'], ['bubble', 'Bubble'], ['stack', 'Stack'], ['tape', 'Label tape'], ['outline', 'Outline'], ['minimal', 'Minimal']];
+const COV_BGS = [['mesh', 'Glow'], ['waves', 'Satin'], ['halftone', 'Halftone'], ['grid', 'Grid'], ['burst', 'Burst'], ['solid', 'Solid'], ['photo', 'Photo']];
+const COV_FONTS = [['wide', 'Wide', '400 {s}px "Stash Wide"'], ['block', 'Block', '400 {s}px "Archivo Black"'], ['round', 'Round', '900 {s}px Montserrat'], ['mono', 'Typewriter', '700 {s}px "Anonymous Pro"']];
+const COV_COLS = [['acc', 'Accent'], ['#121016', 'Ink'], ['#ffffff', 'White'], ['hue', 'Match cover']];
+const COV_DEF = { style: 'sticker', bg: 'mesh', dark: false, col: 'acc', font: 'wide', size: 100, tilt: 3, sub: '', count: '', type: true, prod: true, tags: true, cnt: true, spark: false, frame: false, grain: false, chrome: false, seed: 7 };
+const covOf = k => (k.cov = Object.assign({}, COV_DEF, k.cov || {}));
+const hsl = (h, s, l, a = 1) => `hsla(${(h % 360 + 360) % 360},${s}%,${l}%,${a})`;
+function hslRgb(h, s, l) { h = ((h % 360) + 360) % 360 / 360; s /= 100; l /= 100; const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q, f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; }; return [f(h + 1 / 3) * 255, f(h) * 255, f(h - 1 / 3) * 255]; }
+function rng(seed) { let s = (seed * 2654435761) >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 function kitMesh(g, W, H, hue, dark) {
-  const hsl = (h, s, l, a = 1) => `hsla(${(h % 360 + 360) % 360},${s}%,${l}%,${a})`;
   g.fillStyle = dark ? hsl(hue, 45, 13) : hsl(hue, 75, 93); g.fillRect(0, 0, W, H);
   for (const [x, y, r, h, s, l] of [[0.08, 0.15, 1.05, hue, 96, 80], [0.95, 0.95, 1.05, hue + 55, 95, 79], [0.7, 0.05, 0.7, hue - 35, 92, 87]]) {
     const gr = g.createRadialGradient(x * W, y * H, 0, x * W, y * H, r * Math.max(W, H));
     gr.addColorStop(0, dark ? hsl(h, 80, l - 40) : hsl(h, s, l)); gr.addColorStop(0.62, dark ? hsl(h, 80, l - 40, 0) : hsl(h, s, l, 0));
     g.fillStyle = gr; g.fillRect(0, 0, W, H);
   }
-  const st = Math.round(W / 70); g.fillStyle = dark ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.6)';
-  for (let y = st / 2; y < H; y += st) for (let x = st / 2; x < W; x += st) { g.beginPath(); g.arc(x, y, st * 0.13, 0, 7); g.fill(); }
+  kitDots(g, W, H, dark ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.6)', W / 70, 0.13);
+}
+function kitDots(g, W, H, col, st, r) { g.fillStyle = col; for (let y = st / 2; y < H; y += st) for (let x = st / 2; x < W; x += st) { g.beginPath(); g.arc(x, y, st * r, 0, 7); g.fill(); } }
+function kitWaves(g, W, H, hue, dark, seed) {
+  // satin folds, drawn small and scaled up smooth
+  const w = 260, h = Math.round(w * H / W), c = document.createElement('canvas'); c.width = w; c.height = h;
+  const cx = c.getContext('2d'), im = cx.createImageData(w, h), R = rng(seed), sh = R() * 6, fr = 1.3 + R() * 0.6;
+  const pal = [hue, hue + 40, hue - 30, hue + 75, hue + 15].map((x, i) => hslRgb(x, dark ? 70 : 90, dark ? 28 + i * 3 : 80 + (i % 2) * 6));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const u = x / w * W / H / 2.3, v = y / h;
+    const w1 = Math.sin(u * 3.1 * fr + Math.sin(v * 2.3 * fr + 1.3) * 1.8 + sh), w2 = Math.sin(v * 3.2 * fr + Math.sin(u * 2.7 * fr + 0.4) * 2.2);
+    const ph = (u * 1.6 + v * 2.4) * Math.PI * fr + w1 * 1.9 + w2 * 1.2, bright = (Math.sin(ph) + 1) / 2;
+    let t = ((u * 0.5 + v * 0.3 + 0.18 * w2 + 0.12 * w1) % 1 + 1) % 1; t *= pal.length; const i0 = Math.floor(t) % pal.length, i1 = (i0 + 1) % pal.length; let f = t - Math.floor(t); f = f * f * (3 - 2 * f);
+    const spec = Math.pow(Math.max(0, (bright - 0.7) / 0.3), 2) * (dark ? 0.5 : 0.75), shade = 1 - (dark ? 0.35 : 0.14) * (1 - bright), o = (y * w + x) * 4;
+    for (let ch = 0; ch < 3; ch++) { const base = (pal[i0][ch] * (1 - f) + pal[i1][ch] * f) * shade; im.data[o + ch] = base + ((dark ? hslRgb(hue, 90, 75)[ch] : 255) - base) * spec; }
+    im.data[o + 3] = 255;
+  }
+  cx.putImageData(im, 0, 0);
+  g.save(); g.imageSmoothingQuality = 'high'; g.filter = `blur(${Math.round(W / 300)}px)`; g.drawImage(c, -10, -10, W + 20, H + 20); g.restore();
+}
+function kitBg(g, W, H, k, o) {
+  const hue = k.hue % 360, dark = o.dark, R = rng(o.seed);
+  if (o.bg === 'photo' && k.photo) {
+    const im = k.photo, r = Math.max(W / im.width, H / im.height), iw = im.width * r, ih = im.height * r;
+    g.drawImage(im, (W - iw) / 2, (H - ih) / 2, iw, ih);
+    g.fillStyle = dark ? 'rgba(10,8,14,.45)' : hsl(hue, 80, 92, 0.18); g.fillRect(0, 0, W, H);
+    return;
+  }
+  if (o.bg === 'waves') return kitWaves(g, W, H, hue, dark, o.seed);
+  if (o.bg === 'solid') { g.fillStyle = dark ? hsl(hue, 40, 12) : hsl(hue, 80, 90); g.fillRect(0, 0, W, H); return; }
+  if (o.bg === 'halftone') {
+    const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, dark ? hsl(hue, 70, 22) : hsl(hue, 90, 66)); gr.addColorStop(1, dark ? hsl(hue + 40, 70, 12) : hsl(hue + 40, 90, 78));
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    const st = W / 34; g.fillStyle = dark ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.55)';
+    for (let y = st / 2; y < H; y += st) for (let x = st / 2; x < W; x += st) { const d = 1 - Math.hypot(x / W - 0.85, y / H - 0.12) / 1.25; if (d > 0.08) { g.beginPath(); g.arc(x, y, st * 0.48 * d, 0, 7); g.fill(); } }
+    return;
+  }
+  if (o.bg === 'grid') {
+    g.fillStyle = dark ? hsl(hue, 35, 10) : hsl(hue, 70, 95); g.fillRect(0, 0, W, H);
+    const gl = g.createRadialGradient(W * 0.5, H * 0.45, 0, W * 0.5, H * 0.45, W * 0.75); gl.addColorStop(0, dark ? hsl(hue, 80, 40, 0.8) : hsl(hue, 95, 80, 0.9)); gl.addColorStop(1, dark ? hsl(hue, 80, 40, 0) : hsl(hue, 95, 80, 0));
+    g.fillStyle = gl; g.fillRect(0, 0, W, H);
+    g.strokeStyle = dark ? 'rgba(255,255,255,.12)' : hsl(hue, 60, 40, 0.18); g.lineWidth = W / 600; const st = W / 15;
+    for (let x = st; x < W; x += st) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+    for (let y = st; y < H; y += st) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+    return;
+  }
+  if (o.bg === 'burst') {
+    g.fillStyle = dark ? hsl(hue, 60, 16) : hsl(hue, 90, 72); g.fillRect(0, 0, W, H);
+    g.save(); g.translate(W / 2, H * 0.47); g.fillStyle = dark ? hsl(hue + 30, 70, 24) : hsl(hue + 30, 95, 82); const n = 24, rot = R() * 0.3;
+    for (let i = 0; i < n; i += 2) { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, W * 1.2, rot + i / n * Math.PI * 2, rot + (i + 1) / n * Math.PI * 2); g.closePath(); g.fill(); }
+    const gl = g.createRadialGradient(0, 0, 0, 0, 0, W * 0.5); gl.addColorStop(0, dark ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.6)'); gl.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gl; g.fillRect(-W, -H, W * 2, H * 2);
+    g.restore(); return;
+  }
+  kitMesh(g, W, H, hue, dark);
+}
+function kitSparkles(g, W, H, o, k) {
+  const R = rng(o.seed * 31 + 5), n = 7 + Math.floor(R() * 5), acc = S.lib.settings.accent || '#ff3fa4';
+  for (let i = 0; i < n; i++) {
+    let x = R() * W, y = R() * H; if (Math.abs(x - W / 2) < W * 0.32 && Math.abs(y - H * 0.47) < H * 0.2) y = R() < 0.5 ? H * 0.12 + R() * H * 0.1 : H * 0.74 + R() * H * 0.08;
+    const s = W * (0.012 + R() * 0.03); g.save(); g.translate(x, y); g.rotate(R() * 0.6);
+    g.fillStyle = [o.dark ? '#fff' : '#fff', '#121016', acc][i % 3];
+    g.beginPath(); for (let j = 0; j < 8; j++) { const a = j / 8 * Math.PI * 2, r = j % 2 ? s * 0.22 : s; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); g.restore();
+  }
+}
+function kitGrain(g, W, H) {
+  const c = document.createElement('canvas'); c.width = c.height = 200; const cx = c.getContext('2d'), im = cx.createImageData(200, 200);
+  for (let i = 0; i < im.data.length; i += 4) { const v = Math.random() * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 22; }
+  cx.putImageData(im, 0, 0); g.fillStyle = g.createPattern(c, 'repeat'); g.fillRect(0, 0, W, H);
 }
 function kitPill(g, x, y, text, font, bg, fg, padX, h, align = 'left') {
-  g.font = font; const w = g.measureText(text).width + padX * 2, x0 = align === 'right' ? x - w : x;
+  g.font = font; const w = g.measureText(text).width + padX * 2, x0 = align === 'right' ? x - w : align === 'center' ? x - w / 2 : x;
   g.fillStyle = bg; g.beginPath(); g.roundRect(x0, y, w, h, h / 2); g.fill();
   g.fillStyle = fg; g.textBaseline = 'middle'; g.fillText(text, x0 + padX, y + h / 2 + 1); g.textBaseline = 'alphabetic';
   return w;
 }
-function kitTitle(g, text, cx, cy, maxW, maxH, size) {
-  // the kit name on a tilted sticker in the accent color
-  const acc = S.lib.settings.accent || '#ff3fa4', on = getComputedStyle(document.documentElement).getPropertyValue('--on').trim() || '#fff';
-  const words = text.toUpperCase().split(/\s+/).filter(Boolean); let fs = size, lines;
-  for (; fs > 30; fs -= 4) {
-    g.font = `400 ${fs}px "Stash Wide"`; lines = []; let cur = '';
+const covFont = (o, s) => (COV_FONTS.find(f => f[0] === o.font) || COV_FONTS[0])[2].replace('{s}', Math.round(s));
+const lum = hex => { const h = hex.replace('#', ''), n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h, 16); return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; };
+function covColor(o, k) { const acc = S.lib.settings.accent || '#ff3fa4'; if (o.col === 'acc') return acc; if (o.col === 'hue') { const [r, g2, b] = hslRgb(k.hue, 85, o.dark ? 62 : 52); return '#' + [r, g2, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join(''); } return o.col; }
+function fitLines(g, text, o, maxW, maxH, size, lh = 0.98, upper = true) {
+  const words = (upper ? text.toUpperCase() : text).split(/\s+/).filter(Boolean); let fs = size, lines = [];
+  for (; fs > 24; fs -= 4) {
+    g.font = covFont(o, fs); lines = []; let cur = '';
     for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
     if (cur) lines.push(cur);
-    if (lines.length * fs * 0.98 <= maxH && lines.every(l => g.measureText(l).width <= maxW)) break;
+    if (lines.length * fs * lh <= maxH && lines.every(l => g.measureText(l).width <= maxW)) break;
   }
-  const lh = fs * 0.98, top = cy - lines.length * lh / 2;
-  g.save(); g.translate(cx, cy); g.rotate(-0.045); g.translate(-cx, -cy);
+  return { lines, fs, lh: fs * lh };
+}
+function kitTitle(g, text, cx, cy, maxW, maxH, size, o = COV_DEF, k = S.kit || {}, align = 'center') {
+  // returns the bottom edge of the title so a subtitle can sit under it
+  o = Object.assign({}, COV_DEF, o); const col = covColor(o, k), on = lum(col) > 0.6 ? '#121016' : '#ffffff', ink = '#121016', st = o.style, R = rng(o.seed + 3);
+  size *= o.size / 100;
+  if (st === 'stack') {
+    const words = text.toUpperCase().split(/\s+/).filter(Boolean), lines = []; let cur = '';
+    for (const w of words) { if ((cur + ' ' + w).trim().length > 9 && cur) { lines.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); }
+    if (cur) lines.push(cur);
+    const each = lines.map(l => { let fs = size * 2.2; g.font = covFont(o, fs); const w = g.measureText(l).width; fs = Math.min(fs, fs * maxW / w); return fs; });
+    let tot = each.reduce((a, f) => a + f * 0.9, 0); const sc = tot > maxH * 1.15 ? maxH * 1.15 / tot : 1; tot *= sc;
+    let y = cy - tot / 2; g.save(); g.translate(cx, cy); g.rotate(-o.tilt * Math.PI / 180); g.translate(-cx, -cy);
+    lines.forEach((l, i) => { const fs = each[i] * sc; g.font = covFont(o, fs); g.textAlign = align === 'center' ? 'center' : 'left'; const x = align === 'center' ? cx : cx - maxW / 2; y += fs * 0.9;
+      if (i % 2) { g.lineWidth = fs * 0.035; g.strokeStyle = o.dark ? '#fff' : ink; g.strokeText(l, x, y - fs * 0.08); } else { g.fillStyle = i === 0 ? col : (o.dark ? '#fff' : ink); g.fillText(l, x, y - fs * 0.08); } });
+    g.textAlign = 'left'; g.restore(); return cy + tot / 2;
+  }
+  if (st === 'tape') {
+    const mono = Object.assign({}, o, { font: o.font === 'wide' ? 'mono' : o.font }), { lines, fs } = fitLines(g, text, mono, maxW * 0.86, maxH, size * 0.85, 1.5);
+    const lh = fs * 1.5, top = cy - lines.length * lh / 2;
+    lines.forEach((l, i) => { g.font = covFont(mono, fs); const w = g.measureText(l).width, px = fs * 0.35, y = top + i * lh, x = align === 'center' ? cx : cx - maxW / 2 + w / 2 + px;
+      g.save(); g.translate(x, y + lh / 2); g.rotate((-o.tilt + (R() - 0.5) * 4) * Math.PI / 180);
+      g.shadowColor = 'rgba(0,0,0,.25)'; g.shadowBlur = fs * 0.2; g.shadowOffsetY = fs * 0.06; g.fillStyle = col; g.fillRect(-w / 2 - px, -fs * 0.62, w + px * 2, fs * 1.24); g.shadowColor = 'transparent';
+      g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(-w / 2 - px, -fs * 0.62, w + px * 2, fs * 0.2);
+      g.fillStyle = on; g.textAlign = 'center'; g.fillText(l, 0, fs * 0.34); g.restore(); });
+    g.textAlign = 'left'; return top + lines.length * lh;
+  }
+  if (st === 'minimal') {
+    const { lines, fs, lh } = fitLines(g, text, o, maxW, maxH * 0.5, size * 0.5, 1.02);
+    const x = cx - maxW / 2, top = cy + maxH * 0.5 - lines.length * lh; g.font = covFont(o, fs); g.fillStyle = o.col === 'acc' || o.col === 'hue' ? col : (o.dark ? '#fff' : ink);
+    lines.forEach((l, i) => g.fillText(l, x, top + (i + 1) * lh - fs * 0.12)); return top + lines.length * lh;
+  }
+  const pad = st === 'sticker' ? 0.16 : st === 'bubble' ? 0.2 : 0.1, { lines, fs, lh } = fitLines(g, text, o, maxW * (1 - pad), maxH, size, st === 'sticker' ? 0.98 : 0.92);
+  const top = cy - lines.length * lh / 2;
+  g.save(); g.translate(cx, cy); g.rotate(-o.tilt * Math.PI / 180); g.translate(-cx, -cy);
+  g.font = covFont(o, fs); g.textAlign = align === 'center' ? 'center' : 'left'; g.lineJoin = 'round';
   lines.forEach((l, i) => {
-    const w = g.measureText(l).width, px = fs * 0.16, y = top + i * lh;
-    g.shadowColor = 'rgba(0,0,0,.18)'; g.shadowBlur = fs * 0.25; g.shadowOffsetY = fs * 0.08;
-    g.fillStyle = acc; g.beginPath(); g.roundRect(cx - w / 2 - px, y + fs * 0.02, w + px * 2, lh * 0.98, fs * 0.12); g.fill();
-    g.shadowColor = 'transparent'; g.fillStyle = on; g.textAlign = 'center'; g.fillText(l, cx, y + fs * 0.83); g.textAlign = 'left';
+    const w = g.measureText(l).width, y = top + i * lh + fs * 0.83, x = align === 'center' ? cx : cx - maxW / 2;
+    if (st === 'sticker') {
+      const px = fs * 0.16, bx = align === 'center' ? cx - w / 2 - px : x - px;
+      g.shadowColor = 'rgba(0,0,0,.18)'; g.shadowBlur = fs * 0.25; g.shadowOffsetY = fs * 0.08;
+      g.fillStyle = col; g.beginPath(); g.roundRect(bx, top + i * lh + fs * 0.02, w + px * 2, lh * 0.98, fs * 0.12); g.fill();
+      g.shadowColor = 'transparent'; g.fillStyle = on; g.fillText(l, x, y);
+    } else if (st === 'chrome') {
+      g.fillStyle = col; g.fillText(l, x + fs * 0.05, y + fs * 0.07);
+      g.lineWidth = fs * 0.1; g.strokeStyle = ink; g.strokeText(l, x, y);
+      const gr = g.createLinearGradient(0, y - fs * 0.78, 0, y + fs * 0.05);
+      for (const [p, c] of [[0, '#ffffff'], [0.38, '#d9d9e6'], [0.49, '#7a7890'], [0.53, '#f4f2fb'], [0.8, '#b3b0c6'], [1, '#ffffff']]) gr.addColorStop(p, c);
+      g.fillStyle = gr; g.fillText(l, x, y);
+      g.lineWidth = fs * 0.018; g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(l, x, y);
+    } else if (st === 'bubble') {
+      g.lineWidth = fs * 0.36; g.strokeStyle = ink; g.strokeText(l, x, y);
+      g.lineWidth = fs * 0.22; g.strokeStyle = '#ffffff'; g.strokeText(l, x, y);
+      g.fillStyle = col; g.fillText(l, x, y);
+      g.lineWidth = fs * 0.02; g.strokeStyle = ink; g.strokeText(l, x, y);
+    } else if (st === 'outline') {
+      g.lineWidth = fs * 0.045; g.strokeStyle = col; g.strokeText(l, x + fs * 0.06, y + fs * 0.06);
+      g.strokeStyle = o.dark || o.bg === 'photo' ? '#ffffff' : ink; g.strokeText(l, x, y);
+    }
   });
-  g.restore();
+  g.textAlign = 'left'; g.restore(); return top + lines.length * lh;
 }
 function drawKitCover(cv, plan, demo) {
-  const k = S.kit, W = 1500, H = 1500, g = cv.getContext('2d'); cv.width = W; cv.height = H;
-  const dark = k.hue >= 400, hue = k.hue % 400;
-  kitMesh(g, W, H, hue, false);
-  const ink = '#121016', pad = 90, sounds = plan.files.filter(f => f.it.kind === 'audio').length;
-  kitPill(g, pad, pad, (demo ? k.type + ' demo' : k.type).toUpperCase(), '800 34px Montserrat', 'rgba(255,255,255,.88)', ink, 28, 70);
-  if (k.tag) kitPill(g, W - pad, pad, ('prod. ' + k.tag).toUpperCase(), '800 34px Montserrat', ink, '#fff', 28, 70, 'right');
-  kitTitle(g, k.name || 'My ' + k.type, W / 2, H * 0.47, W - pad * 2.6, H * 0.5, 230);
-  // what's inside, as tag pills
-  const by = kitCounts(plan.files), order = ['808s', 'Loops', 'MIDI', 'Presets/Serum', 'Presets/Vital', 'Presets/FL Studio', 'One Shots', 'Kicks', 'Snares', 'Claps', 'Hi-Hats', 'Open Hats', 'Percs', 'Vox', 'FX', 'Presets/Other', 'Project Files'], tags = order.filter(x => by[x]).map(kitLabel).slice(0, 7);
-  let x = pad, y = H - pad - 70 - 86;
-  g.font = '800 28px Montserrat';
-  const rows = [[]]; let rw = 0;
-  for (const t of tags) { const w = g.measureText(t.toUpperCase()).width + 48 + 14; if (rw + w > W - pad * 2) { rows.push([]); rw = 0; } rows[rows.length - 1].push(t); rw += w; }
-  y -= (rows.length - 1) * 70;
-  for (const r of rows) { x = pad; for (const t of r) x += kitPill(g, x, y, t.toUpperCase(), '800 28px Montserrat', 'rgba(255,255,255,.88)', S.lib.settings.accent || '#ff3fa4', 24, 56) + 14; y += 70; }
-  kitPill(g, pad, H - pad - 70, `${sounds || plan.files.length}${sounds >= 20 ? '+' : ''} ${sounds ? 'SOUNDS' : 'FILES'}`, '400 40px "Stash Wide"', ink, '#fff', 34, 76);
+  const k = S.kit, o = covOf(k), W = 1500, H = 1500, g = cv.getContext('2d'); cv.width = W; cv.height = H;
+  kitBg(g, W, H, k, o);
+  const ink = '#121016', pad = 90, sounds = plan.files.filter(f => f.it.kind === 'audio').length, acc = S.lib.settings.accent || '#ff3fa4';
+  if (o.frame) { g.strokeStyle = o.dark || o.bg === 'photo' ? 'rgba(255,255,255,.7)' : 'rgba(18,16,22,.75)'; g.lineWidth = 5; g.beginPath(); g.roundRect(40, 40, W - 80, H - 80, 46); g.stroke(); }
+  if (o.spark) kitSparkles(g, W, H, o, k);
+  const pillBg = o.dark ? 'rgba(18,16,22,.75)' : 'rgba(255,255,255,.88)', pillFg = o.dark ? '#fff' : ink;
+  if (o.type) kitPill(g, pad, pad, (demo ? k.type + ' demo' : k.type).toUpperCase(), '800 34px Montserrat', pillBg, pillFg, 28, 70);
+  if (o.prod && k.tag) kitPill(g, W - pad, pad, ('prod. ' + k.tag).toUpperCase(), '800 34px Montserrat', o.dark ? '#fff' : ink, o.dark ? ink : '#fff', 28, 70, 'right');
+  const minimal = o.style === 'minimal', tcx = W / 2, tcy = minimal ? H * 0.44 : H * 0.46;
+  const bottom = kitTitle(g, k.name || 'My ' + k.type, tcx, tcy, W - pad * (minimal ? 2 : 2.6), H * (minimal ? 0.5 : 0.48), 230, o, k, minimal ? 'left' : 'center');
+  const sub = (o.sub || (demo ? 'Free demo' : '')).trim();
+  if (sub) kitPill(g, minimal ? pad : W / 2, Math.min(bottom + 34, H - 330), sub.toUpperCase(), '800 40px Montserrat', ink, '#fff', 30, 78, minimal ? 'left' : 'center');
+  if (o.tags) {
+    const by = kitCounts(plan.files), order = ['808s', 'Loops', 'MIDI', 'Presets/Serum', 'Presets/Vital', 'Presets/FL Studio', 'One Shots', 'Kicks', 'Snares', 'Claps', 'Hi-Hats', 'Open Hats', 'Percs', 'Vox', 'FX', 'Presets/Other', 'Project Files'], tags = order.filter(x => by[x]).map(kitLabel).slice(0, 7);
+    g.font = '800 28px Montserrat'; const rows = [[]]; let rw = 0;
+    for (const t of tags) { const w = g.measureText(t.toUpperCase()).width + 62; if (rw + w > W - pad * 2) { rows.push([]); rw = 0; } rows[rows.length - 1].push(t); rw += w; }
+    let y = H - pad - (o.cnt ? 70 + 86 : 56) - (rows.length - 1) * 70;
+    for (const r of rows) { let x = pad; for (const t of r) x += kitPill(g, x, y, t.toUpperCase(), '800 28px Montserrat', pillBg, o.dark ? '#fff' : acc, 24, 56) + 14; y += 70; }
+  }
+  if (o.cnt) kitPill(g, pad, H - pad - 70, (o.count.trim() || `${sounds || plan.files.length}${sounds >= 20 ? '+' : ''} ${sounds ? 'sounds' : 'files'}`).toUpperCase(), '400 40px "Stash Wide"', o.dark ? '#fff' : ink, o.dark ? ink : '#fff', 34, 76);
+  if (o.grain) kitGrain(g, W, H);
 }
 function drawKitContents(cv, plan) {
-  const k = S.kit, W = 1080, H = 1350, g = cv.getContext('2d'); cv.width = W; cv.height = H;
-  kitMesh(g, W, H, k.hue % 400, false);
+  const k = S.kit, o = covOf(k), W = 1080, H = 1350, g = cv.getContext('2d'); cv.width = W; cv.height = H;
+  kitBg(g, W, H, k, o); if (o.spark) kitSparkles(g, W, H, Object.assign({}, o, { seed: o.seed + 9 }), k);
   const ink = '#121016', pad = 70, acc = S.lib.settings.accent || '#ff3fa4';
-  kitTitle(g, k.name || 'My ' + k.type, W / 2, 230, W - pad * 2.4, 260, 150);
-  g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.roundRect(pad, 430, W - pad * 2, H - 430 - pad, 44); g.fill();
-  g.fillStyle = ink; g.font = '800 30px Montserrat'; g.fillText('WHAT\'S INSIDE', pad + 50, 510);
+  kitTitle(g, k.name || 'My ' + k.type, W / 2, 225, W - pad * 2.4, 250, 150, Object.assign({}, o, o.style === 'minimal' ? { style: 'sticker' } : {}), k);
+  g.fillStyle = o.dark ? 'rgba(18,16,22,.88)' : 'rgba(255,255,255,.9)'; g.beginPath(); g.roundRect(pad, 430, W - pad * 2, H - 430 - pad, 44); g.fill();
+  const tx = o.dark ? '#fff' : ink;
+  g.fillStyle = tx; g.font = '800 30px Montserrat'; g.fillText('WHAT\'S INSIDE', pad + 50, 510);
   const by = Object.entries(kitCounts(plan.files)).filter(([f]) => f !== 'Unsorted'), rowH = Math.min(78, (H - 600 - pad - 110) / Math.max(1, by.length));
   by.forEach(([f, n], i) => {
     const y = 560 + i * rowH;
-    g.fillStyle = ink; g.font = `600 ${Math.round(rowH * 0.42)}px Montserrat`; g.fillText(f.replace('Presets/', '') + (f.startsWith('Presets/') ? ' presets' : ''), pad + 50, y + rowH * 0.62);
-    kitPill(g, W - pad - 50, y + rowH * 0.12, String(n), `800 ${Math.round(rowH * 0.36)}px Montserrat`, acc, getComputedStyle(document.documentElement).getPropertyValue('--on').trim() || '#fff', 22, rowH * 0.72, 'right');
+    g.fillStyle = tx; g.font = `600 ${Math.round(rowH * 0.42)}px Montserrat`; g.fillText(kitLabel(f), pad + 50, y + rowH * 0.62);
+    kitPill(g, W - pad - 50, y + rowH * 0.12, String(n), `800 ${Math.round(rowH * 0.36)}px Montserrat`, acc, lum(acc) > 0.6 ? ink : '#fff', 22, rowH * 0.72, 'right');
   });
   const total = plan.files.filter(f => f.it.kind === 'audio').length;
-  g.fillStyle = ink; g.font = '400 44px "Stash Wide"'; g.fillText(`${total || plan.files.length} ${total ? 'SOUNDS' : 'FILES'}`, pad + 50, H - pad - 50);
+  g.fillStyle = tx; g.font = '400 44px "Stash Wide"'; g.fillText((o.count.trim() || `${total || plan.files.length} ${total ? 'sounds' : 'files'}`).toUpperCase(), pad + 50, H - pad - 50);
   if (k.tag) { g.font = '800 28px Montserrat'; g.textAlign = 'right'; g.fillText('PROD. ' + k.tag.toUpperCase(), W - pad - 50, H - pad - 56); g.textAlign = 'left'; }
+  if (o.grain) kitGrain(g, W, H);
 }
+function covShuffle(k) {
+  const o = covOf(k), R = Math.random, pick = a => a[Math.floor(R() * a.length)][0];
+  o.style = pick(COV_STYLES); o.bg = pick(k.photo ? COV_BGS : COV_BGS.filter(b => b[0] !== 'photo')); o.font = pick(COV_FONTS); o.col = pick(COV_COLS);
+  if (o.style === 'chrome' && o.col === '#ffffff') o.col = 'acc';
+  o.dark = R() < 0.3; o.spark = R() < 0.5; o.frame = R() < 0.25; o.grain = R() < 0.3; o.tilt = Math.round(R() * 6); o.size = 85 + Math.round(R() * 30); o.seed = 1 + Math.floor(R() * 9999);
+  k.hue = Math.floor(R() * 360);
+}
+function covControlsHTML(k) {
+  const o = covOf(k), chip = (attr, v, l, on) => `<button class="tape${on ? '' : ' auto'}" data-${attr}="${v}" aria-pressed="${on}">${l}</button>`;
+  return `<details class="kcov"${k.covOpen === false ? '' : ' open'}><summary>Cover options</summary>
+    <div class="kf"><span>Title style</span><div class="kchips">${COV_STYLES.map(([v, l]) => chip('cstyle', v, l, o.style === v)).join('')}</div></div>
+    <div class="kf"><span>Background</span><div class="kchips">${COV_BGS.map(([v, l]) => chip('cbg', v, l, o.bg === v)).join('')}${chip('cdark', 1, 'Dark', o.dark)}</div></div>
+    <div class="kf" id="kPhotoRow"${o.bg === 'photo' ? '' : ' hidden'}><span>Photo</span><div class="kchips"><button class="mini" data-kact="photo">${ic.up}${k.photo ? 'Change photo' : 'Pick a photo'}</button></div></div>
+    <div class="kf"><span>Color</span><input type="range" id="kHue" class="hue" min="0" max="359" value="${k.hue % 360}" aria-label="Cover color"></div>
+    <div class="kf"><span>Title color</span><div class="kchips">${COV_COLS.map(([v, l]) => chip('ccol', v, l, o.col === v)).join('')}<input type="color" id="kCol" value="${/^#/.test(o.col) && !COV_COLS.some(c => c[0] === o.col) ? o.col : '#7c5cff'}" aria-label="Custom title color"></div></div>
+    <div class="kf"><span>Font</span><div class="kchips">${COV_FONTS.map(([v, l]) => chip('cfont', v, l, o.font === v)).join('')}</div></div>
+    <div class="kf two"><label><span>Title size</span><input type="range" id="kSize" min="60" max="130" value="${o.size}"></label><label><span>Tilt</span><input type="range" id="kTilt" min="-8" max="8" value="${o.tilt}"></label></div>
+    <div class="kf two"><label><span>Line under the title</span><input id="kSub" value="${esc(o.sub)}" placeholder="Vol. 2" autocomplete="off"></label><label><span>Sound count text</span><input id="kCount" value="${esc(o.count)}" placeholder="Auto" autocomplete="off"></label></div>
+    <div class="kf"><span>Show</span><div class="kchips">${[['type', 'Kit type'], ['prod', 'Producer name'], ['tags', "What's inside"], ['cnt', 'Sound count'], ['spark', 'Sparkles'], ['frame', 'Frame'], ['grain', 'Grain']].map(([v, l]) => chip('ctog', v, l, o[v])).join('')}</div></div>
+  </details>`;
+}
+
 // ---------- the page ----------
 function kitHTML() {
   const k = kitState(), opt = (v, cur) => v === cur ? ' selected' : '';
   return `<div id="kit">
   <section class="kpanel kset">
     <div class="kcover"><canvas id="kCv" aria-label="Kit cover preview"></canvas></div>
-    <div class="kcbar"><input type="range" id="kHue" min="0" max="359" value="${k.hue % 400}" aria-label="Cover color"><button class="mini" data-kact="cover">${ic.down}Cover</button><button class="mini" data-kact="post">${ic.down}Contents post</button></div>
+    <div class="kcbar"><button class="mini" data-kact="shuffle">${ic.redo}Shuffle look</button><span style="flex:1"></span><button class="mini" data-kact="cover">${ic.down}Cover</button><button class="mini" data-kact="post">${ic.down}Contents post</button></div>
+    <div id="kCovBox">${covControlsHTML(k)}</div>
     <label class="kf"><span>Kit name</span><input id="kName" value="${esc(k.name)}" placeholder="Glitter drum kit" autocomplete="off"></label>
     <label class="kf"><span>Your producer name</span><input id="kTag" value="${esc(k.tag)}" placeholder="prodred" autocomplete="off"></label>
     <div class="kf"><span>Type</span><div class="kchips" id="kType">${KIT_TYPES.map(t => `<button class="tape${k.type === t ? '' : ' auto'}" data-ktype="${t}" aria-pressed="${k.type === t}">${t}</button>`).join('')}</div></div>
@@ -2857,7 +3014,7 @@ function kitHTML() {
     <textarea id="kCustom" class="note-in"${k.terms === 'custom' ? '' : ' hidden'} placeholder="How people can use these sounds">${esc(k.custom)}</textarea>
     <p class="kterms" id="kTermsTxt"${k.terms === 'custom' ? ' hidden' : ''}>${esc(KIT_TERMS[k.terms][1](k.tag))}</p>
     <label class="chk"><input type="checkbox" id="kCoverIn"${k.cover ? ' checked' : ''}> Put the cover in the zip</label>
-    <label class="chk"><input type="checkbox" id="kDemo"${k.demo ? ' checked' : ''}> Also make a free demo with <input id="kDemoN" type="number" min="1" max="20" value="${k.demoN}" aria-label="Sounds per folder in the demo"> per folder</label>
+    <label class="chk"><input type="checkbox" id="kDemo"${k.demo ? ' checked' : ''}> Also make a free demo kit:&nbsp;<input id="kDemoN" type="number" min="1" max="20" value="${k.demoN}" aria-label="Sounds from each folder in the demo">&nbsp;sounds from each folder</label>
     <button class="btn kgo" id="kGo" data-kact="export">${ic.down}Download kit (.zip)</button>
     <p class="note" id="kSum"></p>
   </section>
@@ -2898,6 +3055,11 @@ let kitCvT = 0;
 function kitCoverPreview() {
   clearTimeout(kitCvT); kitCvT = setTimeout(async () => { const cv = $('kCv'); if (!cv) return; await kitFonts(); drawKitCover(cv, kitPlan(false), false); }, 120);
 }
+function kitPhoto(done) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = async () => { const f = inp.files[0]; if (!f) return; try { S.kit.photo = await createImageBitmap(f); covOf(S.kit).bg = 'photo'; done(); } catch { toast("Couldn't open that picture. Try a JPG or PNG."); } };
+  inp.click();
+}
 function kitPick(folder) {
   const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; if (folder) inp.webkitdirectory = true;
   inp.onchange = () => kitAdd([...inp.files].map(f => ({ file: f, path: f.webkitRelativePath || f.name })));
@@ -2924,10 +3086,28 @@ function kitWire() {
   $('kCoverIn').onchange = e => { k.cover = e.target.checked; kitKeep(); };
   $('kDemo').onchange = e => { k.demo = e.target.checked; kitKeep(); };
   $('kDemoN').onchange = e => { k.demoN = Math.max(1, Math.min(20, +e.target.value || 3)); e.target.value = k.demoN; kitKeep(); };
-  $('kHue').oninput = e => { k.hue = +e.target.value; kitKeep(); kitCoverPreview(); };
+  const covRedraw = () => { kitKeep(); $('kCovBox').innerHTML = covControlsHTML(k); kitCoverPreview(); };
+  $('kit').addEventListener('input', e => {
+    const id = e.target.id, o = covOf(k);
+    if (id === 'kHue') k.hue = +e.target.value; else if (id === 'kSize') o.size = +e.target.value; else if (id === 'kTilt') o.tilt = +e.target.value;
+    else if (id === 'kSub') o.sub = e.target.value; else if (id === 'kCount') o.count = e.target.value;
+    else if (id === 'kCol') { o.col = e.target.value; kitKeep(); document.querySelectorAll('[data-ccol]').forEach(b => { b.setAttribute('aria-pressed', false); b.classList.add('auto'); }); kitCoverPreview(); return; }
+    else return;
+    kitKeep(); kitCoverPreview();
+  });
+  $('kit').addEventListener('toggle', e => { if (e.target.classList?.contains('kcov')) { k.covOpen = e.target.open; kitKeep(); } }, true);
   $('kit').onclick = async e => {
     const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
     if (d.ktype) { k.type = d.ktype; kitKeep(); document.querySelectorAll('[data-ktype]').forEach(b => { const on = b.dataset.ktype === k.type; b.setAttribute('aria-pressed', on); b.classList.toggle('auto', !on); }); kitCoverPreview(); return; }
+    const o = covOf(k);
+    if (d.cstyle) { o.style = d.cstyle; return covRedraw(); }
+    if (d.cbg) { o.bg = d.cbg; covRedraw(); if (d.cbg === 'photo' && !k.photo) kitPhoto(covRedraw); return; }
+    if (d.cdark) { o.dark = !o.dark; return covRedraw(); }
+    if (d.ccol) { o.col = d.ccol; return covRedraw(); }
+    if (d.cfont) { o.font = d.cfont; return covRedraw(); }
+    if (d.ctog) { o[d.ctog] = !o[d.ctog]; return covRedraw(); }
+    if (d.kact === 'shuffle') { covShuffle(k); return covRedraw(); }
+    if (d.kact === 'photo') return kitPhoto(covRedraw);
     if (d.kact === 'folder') return kitPick(true);
     if (d.kact === 'files') return kitPick(false);
     if (d.kact === 'clear') { k.items = []; k.queue = []; k.done = 0; kitAudio.pause(); kitPlaying = null; kitDraw(); return; }
@@ -3736,12 +3916,12 @@ body.kitview #bar .search,body.kitview #bar .bpmr,body.kitview #keyf,body.kitvie
 body.kitview::after{content:'Drop your sounds'}
 #kit{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:16px;padding:4px 22px 22px;align-items:start}
 .kpanel{min-width:0}
-.kset{position:sticky;top:0;background:var(--p2);border-radius:var(--r);padding:14px;display:grid;gap:12px}
+.kset{position:relative;background:var(--p2);border-radius:var(--r);padding:14px;display:grid;gap:12px}
 .kcover{border-radius:var(--r2);overflow:hidden;aspect-ratio:1;background:var(--p3);box-shadow:var(--card)}
 .kcover canvas{display:block;width:100%;height:100%}
 .kcbar{display:flex;align-items:center;gap:6px}
-.kcbar input[type=range]{flex:1;accent-color:var(--acc);height:20px;appearance:none;-webkit-appearance:none;background:linear-gradient(90deg,hsl(0 90% 70%),hsl(60 90% 70%),hsl(120 90% 70%),hsl(180 90% 70%),hsl(240 90% 70%),hsl(300 90% 70%),hsl(359 90% 70%));border-radius:999px;outline:0}
-.kcbar input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:999px;background:#fff;box-shadow:0 0 0 2px var(--ink),0 2px 6px rgba(0,0,0,.3)}
+.kset input.hue{width:100%;flex:1;accent-color:var(--acc);height:20px;appearance:none;-webkit-appearance:none;background:linear-gradient(90deg,hsl(0 90% 70%),hsl(60 90% 70%),hsl(120 90% 70%),hsl(180 90% 70%),hsl(240 90% 70%),hsl(300 90% 70%),hsl(359 90% 70%));border-radius:999px;outline:0}
+.kset input.hue::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:999px;background:#fff;box-shadow:0 0 0 2px var(--ink),0 2px 6px rgba(0,0,0,.3)}
 .kf{display:grid;gap:6px}
 .kf>span{font:800 10px var(--sans);letter-spacing:.13em;text-transform:uppercase;color:var(--dim)}
 .kf input{height:42px;border:1px solid var(--rule2);border-radius:999px;background:var(--p1);padding:0 16px;font-weight:600;font-size:15px;outline:0;color:var(--ink)}
@@ -3791,6 +3971,22 @@ span.kpl.ft{width:38px;font-size:8.5px;padding:0;background:var(--p2)}
 .kmv{height:34px;font-size:12.5px;max-width:150px;flex:none}
 @media(max-width:1000px){#kit{grid-template-columns:1fr}.kset{position:static}.kcover{max-width:340px}.klist{order:-1}}
 @media(max-width:760px){#kit{padding:2px 10px 14px}.kmv{max-width:108px}.krow{flex-wrap:wrap}.kn{flex-basis:calc(100% - 60px)}}
+
+.kcov{background:var(--p1);border-radius:var(--r2);padding:4px 12px 12px;display:grid;gap:12px}
+.kcov[open]{padding-bottom:14px}
+.kcov summary{cursor:pointer;font:800 10.5px var(--sans);letter-spacing:.13em;text-transform:uppercase;color:var(--acc);padding:10px 0 2px;list-style:none;display:flex;align-items:center;gap:8px}
+.kcov summary::-webkit-details-marker{display:none}
+.kcov summary::after{content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);margin-left:auto;transition:transform .15s}
+.kcov[open] summary::after{transform:rotate(-135deg) translateY(-2px)}
+.kcov>.kf{margin:14px 0 0}
+.kf[hidden]{display:none!important}
+.kf.two{grid-template-columns:1fr 1fr;gap:10px}
+.kf.two label{display:grid;gap:6px;min-width:0}
+.kf.two label>span{font:800 10px var(--sans);letter-spacing:.13em;text-transform:uppercase;color:var(--dim)}
+.kf.two input[type=range]{width:100%;accent-color:var(--acc)}
+.kf.two input:not([type=range]){height:38px;font-size:14px;padding:0 14px}
+.kchips input[type=color]{width:30px;height:26px;border:1px solid var(--rule2);border-radius:999px;background:none;padding:1px 3px;cursor:pointer}
+.kchips .tape{font-size:9.5px;padding:6px 8px 5px}
 </style>
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
