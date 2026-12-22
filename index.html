@@ -643,8 +643,30 @@ body.picking #selbar{opacity:1;transform:translateX(-50%);pointer-events:auto}
 
   function setFavicon(url) { let l = document.querySelector('link[rel=icon]'); if (!l) { l = document.createElement('link'); l.rel = 'icon'; document.head.append(l); } l.href = url; }
 
+  // ---------- automatic backups into a folder the producer picks (e.g. inside Google Drive) ----------
+  const BNAME = 'Stash library backup.json';
+  const bdb = () => new Promise((res, rej) => { const r = indexedDB.open('stash-backup', 1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const bget = async () => { try { const db = await bdb(); return await new Promise(res => { const q = db.transaction('h').objectStore('h').get('dir'); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch { return null; } };
+  const bput = async v => { try { const db = await bdb(); await new Promise(res => { const tx = db.transaction('h', 'readwrite'); if (v) tx.objectStore('h').put(v, 'dir'); else tx.objectStore('h').delete('dir'); tx.oncomplete = res; tx.onerror = res; }); } catch {} };
+  let bh = null; const bready = bget().then(h => { bh = h; });
+  const bperm = async () => { try { return await bh.queryPermission({ mode: 'readwrite' }); } catch { return 'denied'; } };
+  const backup = {
+    supported: canPick, file: BNAME,
+    async info() { await bready; if (!bh) return null; return { name: bh.name, ok: (await bperm()) === 'granted' }; },
+    async pick() { const h = await window.showDirectoryPicker({ id: 'stash-backup', mode: 'readwrite' }); bh = h; await bput(h); return { name: h.name, ok: true }; },
+    async allow() { await bready; if (!bh) return false; try { return (await bh.requestPermission({ mode: 'readwrite' })) === 'granted'; } catch { return false; } },
+    async write(text) {
+      await bready; if (!bh) throw err('ENOENT', 'no backup folder');
+      if ((await bperm()) !== 'granted') throw err('EACCES', 'backup folder needs your OK');
+      const fh = await bh.getFileHandle(BNAME, { create: true }), w = await fh.createWritable(); await w.write(text); await w.close(); return true;
+    },
+    async read() { await bready; if (!bh) return null; try { const fh = await bh.getFileHandle(BNAME); return await (await fh.getFile()).text(); } catch { return null; } },
+    async forget() { bh = null; await bput(null); }
+  };
+
   const ok = async () => {};
   const desktop = {
+    backup,
     web: true, canPick,
     install: { state: async () => 'installed', request: async () => 'installed', open: async () => 'opened' },
     permissions: { state: async n => n ? 'granted' : { 'full-access': 'granted' }, request: async () => ({ 'full-access': 'granted' }), manage: ok },
@@ -1393,6 +1415,7 @@ const ic = {
   inbox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 13h5l1.5 3h5l1.5-3h5"/><path d="M5.5 5h13L21 13v7H3v-7z"/></svg>',
   heart: '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.5 4 12.6a4.9 4.9 0 0 1 7-6.9l1 1 1-1a4.9 4.9 0 0 1 7 6.9z"/></svg>',
   hearto: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20.5 4 12.6a4.9 4.9 0 0 1 7-6.9l1 1 1-1a4.9 4.9 0 0 1 7 6.9z"/></svg>',
+  ask: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l1.7 5.8 5.8 1.7-5.8 1.7L12 17.5l-1.7-5.8L4.5 10l5.8-1.7z"/><path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" opacity=".55"/></svg>',
   kit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3.5 8 12 3.5 20.5 8v8L12 20.5 3.5 16z"/><path d="M3.5 8 12 12.5 20.5 8M12 12.5v8"/></svg>',
   dupe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="7.5" width="11" height="13"/><path d="M8.5 7.5v-4h12v13h-6"/></svg>',
   cut: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 12h2M7 9v6M17 9v6M19 12h2"/><path d="M10 5v14M14 5v14"/></svg>',
@@ -1467,8 +1490,41 @@ function save() {
       const data = JSON.stringify(S.lib);
       await S.desktop.fs.writeFile(LIBFILE + '.tmp', data, 'utf8');
       await S.desktop.fs.rename(LIBFILE + '.tmp', LIBFILE);
+      autoBackup();
     } catch (e) { toast('Could not save your library: ' + e.message); }
   }, 200);
+}
+// a copy of the library in a folder the producer picked (Google Drive, OneDrive, a USB stick), kept current by itself
+let autoT = 0, autoWarned = false;
+const lastAuto = () => { try { return +localStorage.getItem('stashLastAuto') || 0; } catch { return 0; } };
+function autoBackup(now) {
+  const B = S.desktop?.backup; if (!B || S.demo || S.tourDemo || !S.lib) return;
+  clearTimeout(autoT);
+  autoT = setTimeout(async () => {
+    try {
+      const info = await B.info(); if (!info) return;
+      if (!info.ok) { if (!autoWarned) { autoWarned = true; toast('Auto backup is paused until you say OK', 'Allow', async () => { if (await B.allow()) { toast('Auto backup is back on'); autoBackup(true); abDraw(); } }); } return; }
+      await B.write(JSON.stringify(S.lib, null, 1));
+      try { localStorage.setItem('stashLastAuto', String(Date.now())); } catch {}
+      abDraw();
+    } catch {}
+  }, now ? 30 : 6000);
+}
+const agoTxt = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
+async function abDraw() {
+  const el = $('abBox'), B = S.desktop?.backup; if (!el || !B) return;
+  const info = await B.info(), last = lastAuto();
+  el.innerHTML = info
+    ? `<div class="frow"><span class="ft">${info.ok ? 'ON' : 'PAUSED'}</span><div class="fn"><b title="${esc(info.name)}">Saving to ${esc(info.name)}</b><span>${info.ok ? (last ? 'Last saved ' + agoTxt(last) : 'Saves by itself after every change') : 'Needs your OK again this visit'}</span></div>${info.ok ? '' : '<button class="mini" data-act="abAllow">Allow</button>'}<button class="mini" data-act="abPick">Change</button><button class="mini" data-act="abOff">Turn off</button></div>
+       <p class="note" style="margin-top:8px">On another computer, pick the same folder here and click <button class="linkb" data-act="abRestore">Restore from it</button>.</p>`
+    : `<p style="margin:0 0 8px">Pick a folder and Stash keeps a copy of your library there, saved by itself after every change. Pick one inside Google Drive or OneDrive and your library survives a cleared browser, and follows you to other computers.</p><button class="btn ghost" data-act="abPick">${ic.folder}Pick a backup folder</button>`;
+}
+async function abAct(a) {
+  const B = S.desktop.backup;
+  if (a === 'abPick') { try { await B.pick(); } catch { return; } toast('Auto backup is on'); autoWarned = false; const prev = await B.read(); if (prev && !S.lib.beats.length) { abDraw(); return restoreText(prev); } autoBackup(true); return abDraw(); }
+  if (a === 'abOff') { await B.forget(); try { localStorage.removeItem('stashLastAuto'); } catch {} toast('Auto backup is off. The last copy stays in that folder.'); return abDraw(); }
+  if (a === 'abAllow') { if (await B.allow()) { autoBackup(true); toast('Auto backup is back on'); } return abDraw(); }
+  if (a === 'abRestore') { const info = await B.info(); if (info && !info.ok && !(await B.allow())) return; const t = await B.read(); if (!t) return toast(`No backup in that folder yet`); return restoreText(t); }
 }
 async function loadLib() {
   const fs = S.desktop.fs;
@@ -1765,7 +1821,8 @@ function visible() {
     new: (a, b) => b.added - a.added, name: (a, b) => a.name.localeCompare(b.name),
     bpm: (a, b) => (a.bpm || 999) - (b.bpm || 999), key: (a, b) => (hueOf(a.key) ?? 999) - (hueOf(b.key) ?? 999)
   }[S.sort];
-  if (S.match) return list.slice().sort((a, b) => (S.match.score.get(a.id) ?? 9) - (S.match.score.get(b.id) ?? 9));
+  if (S.match?.only) list = list.filter(b => S.match.only.has(b.id));
+  if (S.match) return list.slice().sort((a, b) => (S.match.score.get(a.id) ?? 1e9) - (S.match.score.get(b.id) ?? 1e9));
   return list.slice().sort(by);
 }
 
@@ -1829,6 +1886,7 @@ function renderNav() {
   const top = Object.entries(tags).sort((a, b) => b[1] - a[1]).slice(0, 14);
   $('navs').innerHTML = `
     <button class="nav" data-go="all" aria-current="${S.view === 'all'}">${ic.all}All beats<span class="n">${L.beats.length}</span></button>
+    <button class="nav" data-act="ask">${ic.ask}Ask Stash<span class="n">/</span></button>
     <button class="nav" data-go="fav" aria-current="${S.view === 'fav'}">${ic.hearto}Favorites<span class="n">${L.beats.filter(b => b.fav).length || ''}</span></button>
     <button class="nav" data-go="unposted" aria-current="${S.view === 'unposted'}">${ic.up}Not posted yet<span class="n">${L.beats.filter(b => !(b.posted || []).length).length || ''}</span></button>
     <button class="nav" data-act="match">${ic.match}Match a sound</button>
@@ -1845,7 +1903,7 @@ function render() {
   const c = $('content');
   const col = S.view.startsWith('col:') && S.lib.collections.find(x => x.id === S.view.slice(4));
   $('titleActs').innerHTML = S.match && S.view !== 'inbox' ? `<button class="mini" data-act="clearMatch">${ic.x}Clear</button>` : col ? `<button class="mini" data-act="colRename">Rename</button><button class="mini" data-act="colDelete">Delete</button>` : '';
-  $('title').textContent = S.view === 'inbox' ? 'New beats' : S.view === 'fav' ? 'Favorites' : S.view === 'unposted' ? 'Not posted yet' : S.match ? 'Like “' + S.match.name + '”' : col ? col.name : S.tag ? '#' + S.tag : 'All beats';
+  $('title').textContent = S.view === 'inbox' ? 'New beats' : S.view === 'fav' ? 'Favorites' : S.view === 'unposted' ? 'Not posted yet' : S.match ? (S.match.title ? '“' + S.match.title + '”' : 'Like “' + S.match.name + '”') : col ? col.name : S.tag ? '#' + S.tag : 'All beats';
   $('titleN').textContent = '';
   document.body.classList.toggle('kitview', S.view === 'kit');
   if (S.view === 'kit') { $('title').textContent = 'Make a kit'; $('titleActs').innerHTML = ''; if (!$('kit')) { c.innerHTML = kitHTML(); kitWire(); } return; }
@@ -2044,8 +2102,13 @@ function backup() {
 function restore() {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
   inp.onchange = async () => {
-    const f = inp.files[0]; if (!f) return;
-    let lib; try { lib = JSON.parse(await f.text()); } catch { return toast("That file isn't a Stash backup."); }
+    const f = inp.files[0]; if (f) restoreText(await f.text());
+  };
+  inp.click();
+}
+async function restoreText(text) {
+  {
+    let lib; try { lib = JSON.parse(text); } catch { return toast("That file isn't a Stash backup."); }
     if (!lib || !Array.isArray(lib.beats)) return toast("That file isn't a Stash backup.");
     modal(`<h2>Restore this backup?</h2><p>It has ${lib.beats.length} beats. It replaces the library in Stash right now (${S.lib.beats.length} beats). Your beat files aren't touched either way.</p>
       <div class="mact"><button class="btn ghost" id="rsNo">Cancel</button><button class="btn" id="rsYes">Restore</button></div>`);
@@ -2059,8 +2122,7 @@ function restore() {
         <div class="flist">${desk.slice(0, 8).map(f => `<div class="frow"><span class="ft">FOLDER</span><div class="fn"><b>${esc(f)}</b></div></div>`).join('')}</div>
         <div class="mact"><button class="btn ghost" id="rmLater">Later</button><button class="btn" id="rmPick">Pick folder</button></div>`), $('rmLater').onclick = closeModal, $('rmPick').onclick = async () => { closeModal(); await pickFolder('Pick ' + desk[0]); };
     };
-  };
-  inp.click();
+  }
 }
 async function downloadFile(f) {
   try {
@@ -2117,10 +2179,12 @@ function settings() {
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" data-act="watch">${ic.plus}Watch a folder</button><button class="btn ghost" data-act="phone">Beats from your phone</button></div>
     <h4 style="margin:22px 0 4px">Library</h4><p style="margin:0">${S.web ? 'Saved in this browser on this computer. Your beats never leave your computer; Stash only reads them.' : `Saved on this computer at ${esc(S.demo ? 'Stash/library.json in your home folder' : S.home + sepOf(S.home) + 'Stash' + sepOf(S.home) + 'library.json')}.`} ${S.lib.ignored.length ? `${S.lib.ignored.length} ignored files.` : ''}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn ghost" data-act="backup">${ic.down}Download a backup</button><button class="btn ghost" data-act="restore">${ic.up}Restore a backup</button></div>
+    ${S.desktop?.backup?.supported ? '<h4 style="margin:22px 0 4px">Auto backup</h4><div id="abBox"></div>' : ''}
     ${S.web && S.folders.length ? `<h4 style="margin:22px 0 4px">Folders Stash can read</h4><div class="wlist">${S.folders.map(f => `<div class="frow"><span class="ft">${S.locked.includes(f) ? 'LOCKED' : 'OPEN'}</span><div class="fn"><b>${esc(f)}</b><span>${S.lib.beats.filter(b => b.files.some(x => x.path.startsWith('/' + f + '/'))).length} beats</span></div><button class="ib" data-forget="${esc(f)}" aria-label="Stop reading ${esc(f)}" title="Stop letting Stash read this folder">${ic.x}</button></div>`).join('')}</div>` : ''}
     ${S.lib.ignored.length ? '<button class="btn ghost" data-act="unignore" style="margin-top:8px">Forget ignored files</button>' : ''}
     <div class="mact"><button class="btn" id="setDone">Done</button></div>`);
   $('setDone').onclick = closeModal;
+  abDraw();
   $('accPick').onchange = () => S.desktop?.app?.dock?.setIcon(drawIcon(st.accent)).catch(() => {});
   $('accPick').oninput = e => { st.accent = e.target.value; applyTheme(); save(); document.querySelectorAll('[data-acc]').forEach(x => x.setAttribute('aria-pressed', 'false')); };
 }
@@ -3124,6 +3188,176 @@ function kitWire() {
   kitDraw();
 }
 
+// ============ Ask Stash: plain-English search, worked out right here (no AI service; nothing leaves the computer) ============
+const ASK_STOP = new Set(`a an the me my i im i'm ive i've show find give get pull grab see list up all any some beats beat songs song tracks track type types that those these are is was be with have has had got gotta of to in on for and or please can could you u what which who where whats something stuff ones one kinda kind sort just only really very more most got want need lemme let us out them it its it's this there here from by at as do did does made make making want wanna first last order`.split(/\s+/));
+const ASK_SYN = { glide: '808 glides', glides: '808 glides', glidey: '808 glides', sliding: '808 glides', slides: '808 glides', distorted808: 'distorted 808', dirty: 'distorted', grimy: 'distorted', creepy: 'eerie', spooky: 'eerie', scary: 'eerie', haunting: 'eerie', calm: 'chill', mellow: 'chill', laidback: 'chill', happy: 'upbeat', bouncy: 'upbeat', energetic: 'upbeat', hype: 'upbeat', quick: 'fast', speedy: 'fast', plugg: 'pluggnb', pnb: 'pluggnb', digicore: 'hyperpop', switch: 'beat switch', switchup: 'beat switch', drop: 'big drop', glitch: 'glitchy', airy: 'airy', spacey: 'airy', atmospheric: 'airy', blownout: 'blown out', loud: 'blown out', detune: 'detuned', boombap: 'boom bap', heavy: 'heavy 808s', vibe: 'vibey', vibes: 'vibey', moody: 'dark' };
+const ASK_TAGS = ['808 glides', 'airy', 'beat switch', 'big drop', 'blown out', 'boom bap', 'chill', 'clean 808', 'dark', 'detuned', 'distorted 808', 'distorted', 'eerie', 'fast', 'filtered', 'glitchy', 'heavy 808s', 'hyperpop', 'jerk', 'long intro', 'pluggnb', 'rage', 'upbeat', 'vibey'];
+const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20 };
+function askParse(q) {
+  const L = S.lib, out = { tests: [], chips: [], sort: null, limit: 0, random: false, like: null, mix: null, unknown: [] };
+  let s = ' ' + q.toLowerCase().replace(/[’`]/g, "'").replace(/♭/g, 'b').replace(/♯/g, '#').replace(/[?!,;:"]/g, ' ').replace(/\s+/g, ' ') + ' ';
+  const take = (re, fn) => { s = s.replace(re, (...m) => { const r = fn(...m); return r === false ? m[0] : ' '; }); };
+  const add = (label, test, kind = 'x') => { test.label = label; out.tests.push(test); out.chips.push({ label, kind }); };
+  const findBeat = txt => { txt = txt.trim(); if (!txt) return null; let best = null; for (const b of L.beats) { const n = b.name.toLowerCase(); if (txt.startsWith(n) || n === txt) { if (!best || n.length > best.name.length) best = b; } } if (!best) best = L.beats.find(b => b.name.toLowerCase().includes(txt) && txt.length >= 3) || null; return best; };
+  // ---- "like X" / "goes with X"
+  take(/\s(?:that\s)?(?:mix(?:es)?|goes?|blend(?:s)?|fit(?:s)?)\s(?:well\s)?with\s(.+?)(?=\s(?:but|and|in|at|around|under|over|not|without)\s|\s$)/, (m, t) => { const b = findBeat(t); if (!b) return false; out.mix = b; add(`Mixes with ${b.name}`, x => x.id !== b.id && x.key && b.key && camelotNear(x.key, b.key) && (!x.bpm || !b.bpm || bpmNear(x.bpm, b.bpm, 8)), 'like'); });
+  take(/\s(?:that\s)?(?:sounds?\s|sounding\s)?(?:like|similar to|same vibe as|vibe of|close to)\s(.+?)(?=\s(?:but|and|in|at|around|under|over|not|without)\s|\s$)/, (m, t) => { const b = findBeat(t); if (!b || !b.feats) return false; out.like = b; out.chips.push({ label: `Sounds like ${b.name}`, kind: 'like' }); });
+  // ---- negatives first ("no glides", "without distorted 808")
+  const tagSet = new Set([...ASK_TAGS, ...Object.keys(L.beats.reduce((a, b) => { for (const t of b.tags) a[t.t] = 1; return a; }, {}))]);
+  const tagList = [...tagSet].sort((a, b) => b.length - a.length);
+  const tagOf = w => { w = w.trim(); if (tagSet.has(w)) return w; if (tagSet.has(w.replace(/s$/, ''))) return w.replace(/s$/, ''); if (tagSet.has(w + 's')) return w + 's'; const sy = ASK_SYN[w.replace(/\s/g, '')]; return sy && tagSet.has(sy) ? sy : null; };
+  for (const t of tagList) take(new RegExp(`\\s(?:no|not|without|minus|except)\\s(?:any\\s)?${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\s`), () => { add('Not ' + t, b => !b.tags.some(x => x.t === t), 'not'); });
+  take(/\s(?:no|not|without)\s([a-z0-9]+)\s/, (m, w) => { const t = tagOf(w); if (!t) return false; add('Not ' + t, b => !b.tags.some(x => x.t === t), 'not'); });
+  // ---- release status + favorites
+  take(/\s(?:not|never|haven't|havent|didn't|didnt|hasn't|aren't|arent|isn't)\s(?:been\s|yet\s|ever\s)*(?:posted|uploaded|released|dropped|put out|out)(?:\syet)?\s|\s(?:unposted|unreleased|unused)\s/, () => add('Not posted yet', b => !(b.posted || []).length, 'status'));
+  take(/\s(?:not|never|haven't)\s(?:\w+\s)?on\s(youtube|yt|beatstars)\s/, (m, p) => { const k = p === 'beatstars' ? 'beatstars' : 'youtube'; add(`Not on ${k === 'youtube' ? 'YouTube' : 'BeatStars'}`, b => !(b.posted || []).includes(k), 'status'); });
+  take(/\s(?:posted|uploaded|up)?\s?on\s(youtube|yt|beatstars)\s/, (m, p) => { const k = p === 'beatstars' ? 'beatstars' : 'youtube'; add(`On ${k === 'youtube' ? 'YouTube' : 'BeatStars'}`, b => (b.posted || []).includes(k), 'status'); });
+  take(/\s(?:sold|leased|bought)\s/, () => add('Sold or leased', b => (b.posted || []).includes('sold'), 'status'));
+  take(/\s(?:placed|placements?)\s/, () => add('Placement', b => (b.posted || []).includes('placed'), 'status'));
+  take(/\s(?:posted|uploaded|released)\s/, () => add('Posted', b => (b.posted || []).length > 0, 'status'));
+  take(/\s(?:favou?rites?|favs?|faves?|hearted|liked|loved)\s/, () => add('Favorites', b => b.fav, 'status'));
+  // ---- problems
+  take(/\s(?:untagged|no tags|without tags|missing tags)\s/, () => add('No tags', b => !b.tags.length, 'fix'));
+  take(/\s(?:no|missing|without)\s(?:a\s)?(?:bpm|tempo)\s/, () => add('No BPM', b => !b.bpm, 'fix'));
+  take(/\s(?:unsure|not sure|wrong|check|maybe wrong|uncertain)\s(?:about\s)?(?:the\s)?keys?\s|\skeys?\s(?:stash\s)?(?:isn't|isnt|is not|wasn't|not)\ssure(?:\sabout)?\s/, () => add("Key Stash isn't sure about", b => !!unsureKey(b), 'fix'));
+  take(/\s(?:with\s|has\s|have\s)?stems\s/, () => add('Has stems', b => b.files.some(f => f.kind === 'stems'), 'files'));
+  take(/\s(?:with\s|has\s)?(?:project files?|flp|flps|fl files?|projects?)\s/, () => add('Has project file', b => b.files.some(f => f.kind === 'project'), 'files'));
+  take(/\s(?:with\s|has\s)?(?:a\s)?wavs?\s/, () => add('Has a WAV', b => b.files.some(f => f.ext === 'wav'), 'files'));
+  // ---- time
+  const DAY = 864e5, now = Date.now(), since = (d, label) => add(label, b => now - (b.added || 0) <= d * DAY, 'time'), before = (d, label) => add(label, b => now - (b.added || 0) > d * DAY, 'time');
+  take(/\s(?:from\s|added\s|made\s)?today\s/, () => since(1, 'Added today'));
+  take(/\s(?:from\s|added\s|made\s)?(?:this|past|last)\sweek\s/, () => since(7, 'Last 7 days'));
+  take(/\s(?:from\s|added\s|made\s)?(?:this|past|last)\smonth\s/, () => since(31, 'Last 30 days'));
+  take(/\s(?:in\s)?the\s(?:last|past)\s(\d+|\w+)\s(day|week|month)s?\s/, (m, n, u) => { n = +n || NUMW[n]; if (!n) return false; const d = n * (u === 'day' ? 1 : u === 'week' ? 7 : 30.5); since(d, `Last ${n} ${u}${n > 1 ? 's' : ''}`); });
+  take(/\solder than\s(\d+|\w+)\s(day|week|month)s?\s|\s(\d+|\w+)\s(day|week|month)s?\sold\s|\s(?:at least\s)?(\d+|\w+)\s(day|week|month)s?\sago\s/, (m, a, b2, c, d2, e2, f2) => { const n = +(a || c || e2) || NUMW[a || c || e2], u = b2 || d2 || f2; if (!n) return false; before(n * (u === 'day' ? 1 : u === 'week' ? 7 : 30.5), `Older than ${n} ${u}${n > 1 ? 's' : ''}`); });
+  // ---- sort / how many
+  take(/\s(?:the\s)?(fastest|slowest|newest|latest|oldest|longest|shortest|recent|most recent)\s/, (m, w) => { out.sort = { fastest: 'fast', slowest: 'slow', newest: 'new', latest: 'new', recent: 'new', 'most recent': 'new', oldest: 'old', longest: 'long', shortest: 'short' }[w]; out.chips.push({ label: { fast: 'Fastest first', slow: 'Slowest first', new: 'Newest first', old: 'Oldest first', long: 'Longest first', short: 'Shortest first' }[out.sort], kind: 'sort' }); });
+  take(/\s(?:old|older)\s/, () => { if (out.sort) return; out.sort = 'old'; out.chips.push({ label: 'Oldest first', kind: 'sort' }); });
+  take(/\s(?:surprise me|random|randomly|pick one|pick a|any one|shuffle)\s/, () => { out.random = true; out.chips.push({ label: 'Random', kind: 'sort' }); });
+  take(/\s(?:top\s)?(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|twenty)\s(?=(?:\w+\s){0,3}?(?:beats?|songs?|tracks?|ones|of them)\s)/, (m, n) => { const v = +n || NUMW[n]; if (!v || v > 40) return false; out.limit = v; out.chips.push({ label: `${v} beat${v > 1 ? 's' : ''}`, kind: 'sort' }); });
+  // ---- tempo
+  const bpmChip = (lo, hi) => add(lo === hi ? `${lo} BPM` : hi >= 999 ? `${lo}+ BPM` : lo <= 0 ? `Under ${hi} BPM` : `${lo}–${hi} BPM`, b => b.bpm && b.bpm >= lo && b.bpm <= hi, 'bpm');
+  take(/\s(\d{2,3})\s?(?:-|–|to|and)\s?(\d{2,3})\s?(?:bpm)?\s/, (m, a, b) => { a = +a; b = +b; if (a < 40 || b > 260) return false; bpmChip(Math.min(a, b), Math.max(a, b)); });
+  take(/\s(?:around|about|near|roughly|~|close to|like)\s?(\d{2,3})\s?(?:bpm|ish)?\s|\s(\d{2,3})\s?(?:ish|-ish)\s/, (m, a, b) => { a = +(a || b); if (a < 40 || a > 260) return false; bpmChip(a - 5, a + 5); });
+  take(/\s(?:over|above|faster than|more than|at least|past)\s(\d{2,3})\s?(?:bpm)?\s|\s(\d{2,3})\s?(?:\+|bpm\s?\+|plus)\s/, (m, a, b) => { a = +(a || b); if (a < 40 || a > 260) return false; bpmChip(a, 999); });
+  take(/\s(?:under|below|slower than|less than|at most)\s(\d{2,3})\s?(?:bpm)?\s/, (m, a) => { a = +a; if (a < 40 || a > 260) return false; bpmChip(0, a); });
+  take(/\s(\d{2,3})\s?bpm\s|\sbpm\s(\d{2,3})\s/, (m, a, b) => { a = +(a || b); bpmChip(a - 1, a + 1); });
+  take(/\s(\d{2,3})\s/, (m, a) => { a = +a; if (a < 60 || a > 220) return false; bpmChip(a - 2, a + 2); });
+  // ---- key
+  const pcOf = (n, acc) => { let p = NOTE.indexOf(n.toUpperCase()); if (p < 0) return null; if (acc === '#' || acc === 'sharp') p++; else if (acc === 'b' || acc === 'flat') p--; return (p + 12) % 12; };
+  take(/\s(?:in\s)?([a-g])\s?(#|sharp|b|flat)?\s?(minor|min|major|maj)\s/, (m, n, acc, md) => { const pc = pcOf(n, acc); if (pc == null) return false; const minor = /^min/.test(md); add(NOTE[pc] + (minor ? ' minor' : ' major'), b => b.key && b.key.pc === pc && !!b.key.minor === minor, 'key'); });
+  take(/\s(?:in\s)?([a-g])(#|b)?(m)\s/, (m, n, acc, md, off, str) => { if (n === 'a' && !acc && /\si\s$/.test(str.slice(0, off + 1))) return false; const pc = pcOf(n, acc); if (pc == null) return false; add(NOTE[pc] + ' minor', b => b.key && b.key.pc === pc && b.key.minor, 'key'); });
+  take(/\s(1[0-2]|[1-9])(a|b)\s/, (m, n, l) => { const code = n + l.toUpperCase(); add('Camelot ' + code, b => camelot(b.key) === code, 'key'); });
+  take(/\s(?:in\s)?minor(?:\skeys?)?\s/, () => add('Minor keys', b => b.key?.minor, 'key'));
+  take(/\s(?:in\s)?major(?:\skeys?)?\s/, () => add('Major keys', b => b.key && !b.key.minor, 'key'));
+  // ---- collections
+  for (const c of [...L.collections].sort((a, b) => b.name.length - a.name.length)) take(new RegExp(`\\s(?:in\\s)?${c.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s`), () => add(c.name, b => b.cols.includes(c.id), 'col'));
+  // ---- sound tags (longest first; plurals and everyday words count)
+  for (const t of tagList) take(new RegExp(`\\s${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?\\s`), () => add(t, b => b.tags.some(x => x.t === t), 'tag'));
+  for (const w of s.trim().split(' ')) { if (!w || ASK_STOP.has(w)) continue; const t = tagOf(w); if (t && !out.chips.some(c => c.label === t)) { add(t, b => b.tags.some(x => x.t === t), 'tag'); s = s.replace(' ' + w + ' ', ' '); } }
+  // ---- length words that aren't tags
+  take(/\s(short|quick ones)\s/, () => add('Under 2:30', b => b.dur && b.dur < 150, 'len'));
+  take(/\s(long|longer)\s/, () => add('Over 3:00', b => b.dur && b.dur > 180, 'len'));
+  // ---- whatever is left: names and notes
+  const rest = s.trim().split(' ').filter(w => w && !ASK_STOP.has(w) && !/^(beats?|bpm|keys?|not|no|but|yet|ones?|stuff|tags?|sound|sounding|sounds|vibe|type)$/.test(w));
+  for (const w of rest) {
+    const hit = L.beats.some(b => (b.name + ' ' + (b.note || '')).toLowerCase().includes(w));
+    if (hit) add(`“${w}”`, b => (b.name + ' ' + (b.note || '')).toLowerCase().includes(w), 'text'); else out.unknown.push(w);
+  }
+  return out;
+}
+function camelotNear(a, b) { const ca = camelot(a), cb = camelot(b); if (!ca || !cb) return false; const na = +ca.slice(0, -1), nb = +cb.slice(0, -1), la = ca.slice(-1), lb = cb.slice(-1); return (la === lb && (na === nb || (na % 12) + 1 === nb || (nb % 12) + 1 === na)) || (na === nb && la !== lb); }
+function bpmNear(a, b, tol) { return [b, b * 2, b / 2].some(x => Math.abs(a - x) <= tol); }
+async function askRun(q) {
+  const P2 = askParse(q); let list = S.lib.beats.filter(b => P2.tests.every(t => t(b)));
+  P2.zero = P2.tests.filter(t => !S.lib.beats.some(t)).map(t => t.label);
+  if (!P2.chips.length && P2.unknown.length) { list = []; P2.huh = true; }
+  if (P2.like) {
+    try { const r = await askM({ op: 'match', feats: P2.like.feats, others: list.filter(b => b.feats && b.id !== P2.like.id).map(b => ({ id: b.id, feats: b.feats })) }); const d = new Map(r.list.map(x => [x.id, x.d])); list = list.filter(b => d.has(b.id)).sort((a, b) => d.get(a.id) - d.get(b.id)); P2.dist = d; } catch { list = list.filter(b => b.id !== P2.like.id); }
+  } else {
+    const by = { fast: (a, b) => (b.bpm || 0) - (a.bpm || 0), slow: (a, b) => (a.bpm || 999) - (b.bpm || 999), new: (a, b) => (b.added || 0) - (a.added || 0), old: (a, b) => (a.added || 0) - (b.added || 0), long: (a, b) => (b.dur || 0) - (a.dur || 0), short: (a, b) => (a.dur || 999) - (b.dur || 999) }[P2.sort] || ((a, b) => (b.added || 0) - (a.added || 0));
+    list = list.slice().sort(by);
+  }
+  if (P2.random) { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } if (!P2.limit) P2.limit = 1; }
+  if (P2.like && !P2.limit) P2.limit = 25;
+  if (P2.limit) list = list.slice(0, P2.limit);
+  return { ...P2, list };
+}
+function askNoticed() {
+  // a few things worth knowing about this library, each one a question you can tap
+  const L = S.lib.beats, out = [], DAY = 864e5, now = Date.now();
+  if (!L.length) return out;
+  const tags = {}; for (const b of L) for (const t of b.tags) tags[t.t] = (tags[t.t] || 0) + 1;
+  const top = Object.entries(tags).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
+  const bp = L.map(b => b.bpm).filter(Boolean).sort((a, b) => a - b), q1 = bp[Math.floor(bp.length * 0.25)], q3 = bp[Math.floor(bp.length * 0.75)];
+  const keyed = L.filter(b => b.key), minor = keyed.length ? Math.round(keyed.filter(b => b.key.minor).length / keyed.length * 100) : 0;
+  if (L.length >= 5) out.push({ t: `Your sound: ${top.length ? 'mostly ' + top.join(' and ') + ', ' : ''}${bp.length ? `${Math.round(q1)}–${Math.round(q3)} BPM` : ''}${keyed.length ? `, ${minor}% minor keys` : ''}.`, q: top[0] ? `${top[0]} ${Math.round((q1 + q3) / 2)}ish` : '' });
+  const unp = L.filter(b => !(b.posted || []).length);
+  if (unp.length) { const old = unp.slice().sort((a, b) => (a.added || 0) - (b.added || 0))[0]; out.push({ t: `${unp.length} beat${unp.length > 1 ? 's' : ''} not posted yet. The one waiting longest is ${old.name}.`, q: 'not posted oldest' }); }
+  const favUn = L.filter(b => b.fav && !(b.posted || []).length).length;
+  if (favUn) out.push({ t: `${favUn} of your favorites ${favUn > 1 ? "aren't" : "isn't"} posted yet.`, q: 'favorites not posted' });
+  const wk = L.filter(b => now - (b.added || 0) <= 7 * DAY).length;
+  if (wk && wk < L.length) out.push({ t: `${wk} beat${wk > 1 ? 's' : ''} added this week.`, q: 'this week' });
+  const uns = L.filter(b => unsureKey(b)).length;
+  if (uns) out.push({ t: `${uns} beat${uns > 1 ? 's have a key' : ' has a key'} Stash isn't sure about. Worth a listen.`, q: 'unsure key' });
+  if (S.dupes?.length) out.push({ t: `${S.dupes.length} beat${S.dupes.length > 1 ? 's are' : ' is'} saved more than once.`, go: 'dupes' });
+  const untag = L.filter(b => !b.tags.length && b.status === 'ok').length;
+  if (untag) out.push({ t: `${untag} beat${untag > 1 ? 's have' : ' has'} no tags.`, q: 'untagged' });
+  return out;
+}
+function askExamples() {
+  const L = S.lib.beats, tags = {}; for (const b of L) for (const t of b.tags) tags[t.t] = (tags[t.t] || 0) + 1;
+  const top = Object.entries(tags).sort((a, b) => b[1] - a[1]).map(x => x[0]), named = L.find(b => b.feats);
+  const ex = [`${top[0] || 'rage'} beats around 160 I haven't posted`, `${top[1] || 'chill'} in minor, newest first`, 'favorites not on youtube', 'surprise me'];
+  if (named) ex.splice(2, 0, `sounds like ${named.name}`);
+  if (top[2]) ex.push(`no ${top[2]}, over 150`);
+  return ex.slice(0, 6);
+}
+function askModal(q0 = '') {
+  modal(`<div class="askh"><h2>Ask Stash</h2><span class="mini askk">/ to open</span></div>
+    <div class="askin"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" opacity=".6"/></svg><input id="askQ" value="${esc(q0)}" placeholder="dark rage beats around 160 I haven't posted" autocomplete="off" spellcheck="false" aria-label="Ask Stash"></div>
+    <div id="askChips" class="askchips"></div>
+    <div id="askRes" class="mlist"></div>
+    <div class="mact"><span id="askN" class="askn"></span><button class="btn ghost" id="askLib" hidden>Show in library</button><button class="btn" id="askClose">Close</button></div>`); $('mbox').classList.add('mid', 'ask');
+  $('askClose').onclick = closeModal;
+  let seq = 0, last = null;
+  const draw = async () => {
+    const q = $('askQ').value.trim(), my = ++seq;
+    if (!q) {
+      last = null; $('askLib').hidden = true; $('askN').textContent = '';
+      $('askChips').innerHTML = `<span class="asklbl">Try</span>${askExamples().map(x => `<button class="tape auto" data-askq="${esc(x)}">${esc(x)}</button>`).join('')}`;
+      const nz = askNoticed();
+      $('askRes').innerHTML = nz.length ? `<div class="asklbl" style="margin:14px 0 6px">Stash noticed</div>${nz.map(n => `<button class="asknote" ${n.go ? `data-askgo="${n.go}"` : `data-askq="${esc(n.q)}"`}><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z"/></svg><span>${esc(n.t)}</span></button>`).join('')}` : '<p class="note">Add some beats and Stash will point out what\'s worth knowing.</p>';
+      return;
+    }
+    const r = await askRun(q); if (my !== seq) return; last = r;
+    $('askChips').innerHTML = (r.chips.length ? `<span class="asklbl">Looking for</span>${r.chips.map(c => `<span class="tape${c.kind === 'not' ? ' auto' : ''}">${esc(c.label)}</span>`).join('')}` : '<span class="asklbl">Looking for</span><span class="note">anything</span>') + (r.unknown.length ? `<span class="askunk">Skipped: ${r.unknown.map(esc).join(', ')}</span>` : '');
+    $('askN').textContent = r.list.length ? `${r.list.length} beat${r.list.length > 1 ? 's' : ''}` : '';
+    $('askLib').hidden = !r.list.length;
+    $('askRes').innerHTML = r.list.length ? r.list.slice(0, 40).map((b, i) => `<div class="mrow"><span class="mn">${String(i + 1).padStart(2, '0')}</span><div class="mi"><b>${esc(b.name)}</b><span>${catNo(b)} · ${b.bpm ? Math.round(b.bpm) + ' BPM' : 'no BPM'}${b.key ? ' · ' + keyName(b.key) : ''}${b.fav ? ' · ♥' : ''}${(b.posted || []).length ? ' · posted' : ''}</span><div class="mw">${b.tags.slice(0, 4).map(t => `<span class="${tapeCls(t)}">${esc(t.t)}</span>`).join('')}</div></div><span></span>
+      <button class="ib" data-mplay="${b.id}" aria-label="Play ${esc(b.name)}">${P.id === b.id && !A.paused ? ic.pause : ic.play}</button><button class="ib" data-mopen="${b.id}" aria-label="Open ${esc(b.name)}">${ic.open}</button></div>`).join('') + (r.list.length > 40 ? `<p class="note">and ${r.list.length - 40} more. Show them in the library to see all.</p>` : '')
+      : r.huh ? `<div class="askempty"><b>Stash didn't catch that.</b><span>Try sounds (rage, glides, eerie), tempo (150-170, around 160), keys (F# minor), or "not posted", "favorites", "this week".</span></div>`
+      : `<div class="askempty"><b>Nothing matches all of that.</b><span>${r.zero.length ? 'No beats at all match ' + r.zero.map(z => '“' + esc(z) + '”').join(' or ') + '. ' : ''}Try fewer words, or a wider tempo like "150-170".</span></div>`;
+  };
+  let t = 0; $('askQ').oninput = () => { clearTimeout(t); t = setTimeout(draw, 140); };
+  $('askQ').onkeydown = e => { if (e.key === 'Enter' && last?.list.length) $('askLib').click(); };
+  $('askChips').onclick = $('askRes').onclick = e => {
+    const x = e.target.closest('[data-askq],[data-askgo],[data-mplay],[data-mopen]'); if (!x) return;
+    if (x.dataset.askq != null) { $('askQ').value = x.dataset.askq; draw(); $('askQ').focus(); return; }
+    if (x.dataset.askgo) { closeModal(); go(x.dataset.askgo); return; }
+    if (x.dataset.mplay) { play(x.dataset.mplay); setTimeout(draw, 120); return; }
+    if (x.dataset.mopen) { closeModal(); select(x.dataset.mopen); }
+  };
+  $('askLib').onclick = () => {
+    if (!last?.list.length) return;
+    const q = $('askQ').value.trim(); closeModal();
+    S.view = 'all'; S.tag = null; S.q = ''; $('q').value = ''; S.anim = true; S.shown = 120;
+    S.match = { name: q, title: q, only: new Set(last.list.map(b => b.id)), score: new Map(last.list.map((b, i) => [b.id, i])) };
+    render(); $('scroll').scrollTop = 0;
+  };
+  draw(); setTimeout(() => { $('askQ').focus(); $('askQ').setSelectionRange(9999, 9999); }, 30);
+}
+
 document.addEventListener('click', async e => {
   const wvEl = !e.target.closest('button') && e.target.closest('.wv');
   if (wvEl && !S.picked.size && !S.demo) {
@@ -3172,6 +3406,7 @@ document.addEventListener('click', async e => {
   }
   if (d.open) return select(d.open);
   if (d.fav) { const x = S.lib.beats.find(y => y.id === d.fav); if (!x) return; x.fav = !x.fav; save(); renderNav(); if (S.view === 'fav') render(); else patchCard(x); if (S.sel === x.id) drawDrawer(); return; }
+  if (d.act === 'ask') { document.body.classList.remove('menu'); return askModal(); }
   if (d.act === 'clearMatch') { S.match = null; S.anim = true; render(); return; }
   if (d.act === 'colRename' || d.act === 'colDelete') {
     const c = S.lib.collections.find(x => x.id === S.view.slice(4)); if (!c) return;
@@ -3191,6 +3426,7 @@ document.addEventListener('click', async e => {
   if (d.act === 'similar') return matchModal(cur());
   if (d.act === 'art') return artModal(cur());
   if (d.act === 'snip') return snipModal(cur());
+  if (/^ab(Pick|Off|Allow|Restore)$/.test(d.act || '')) return abAct(d.act);
   if (d.act === 'backup') return backup();
   if (d.act === 'restore') { closeModal(); return restore(); }
   if (d.act === 'unignore') { S.lib.ignored = []; save(); settings(); return; }
@@ -3258,6 +3494,8 @@ document.addEventListener('keydown', e => {
   if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && P.url && (e.key === 'n' || e.key === 'N')) nextBeat(false);
   if (!typing && !e.ctrlKey && !e.metaKey && !e.altKey && P.url && (e.key === 'p' || e.key === 'P')) prevBeat();
   if (e.key === 'Enter' && document.activeElement?.classList.contains('card')) select(document.activeElement.dataset.id);
+  if (((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) && !$('modal').classList.contains('open') && S.lib && !S.demo) { e.preventDefault(); askModal(); }
+  if (e.target.id === 'q' && e.key === 'Enter' && e.target.value.trim().split(/\s+/).length >= 3) { const v = e.target.value; e.target.value = ''; S.q = ''; render(); askModal(v); }
 });
 function go(v) { S.match = null; S.anim = true; if (v === 'dupes') refreshDupes(true); document.body.classList.remove('menu'); clearPicks(true); S.view = v; S.tag = null; S.shown = 120; render(); $('scroll').scrollTop = 0; }
 $('q').oninput = e => { S.anim = true; S.q = e.target.value; S.shown = 120; if (S.view === 'inbox') S.view = 'all'; render(); };
@@ -3548,6 +3786,7 @@ async function checkFolders() {
 async function reconnectFolders() {
   const F = S.desktop.folders, locked = await F.needsAccess();
   const ok = await F.reconnect(locked);
+  try { const B = S.desktop.backup, i = await B?.info(); if (i && !i.ok && await B.allow()) autoBackup(true); } catch {}
   await checkFolders();
   if (ok.length) { toast(ok.length === 1 ? `${ok[0]} reconnected` : `${ok.length} folders reconnected`); for (const b of S.lib.beats) if (b.status === 'error') { b.status = 'queued'; enqueue(b.id); } catchUp(); startWatch(); }
 }
@@ -3618,7 +3857,7 @@ async function catchUp() {
 }
 window.__stash = S;
 // handles for automated testing
-window.__stashApi = { kitMesh, kitTitle, kitPill, kitFonts, drawIcon, kitAdd, kitPlan, kitReadme, makeZip, drawKitCover, drawKitContents, kitState, refreshDupes, snipModal, importFlow, select, uploadInfo, artModal, matchModal, settings, phoneFlow, go, syncPicks, newCollection, toast, startTour, endTour, clearPicks, closeModal, applyTheme, save, render, drawDrawer, cur, watchFlow };
+window.__stashApi = { askParse, askRun, askModal, askNoticed, kitMesh, kitTitle, kitPill, kitFonts, drawIcon, kitAdd, kitPlan, kitReadme, makeZip, drawKitCover, drawKitContents, kitState, refreshDupes, snipModal, importFlow, select, uploadInfo, artModal, matchModal, settings, phoneFlow, go, syncPicks, newCollection, toast, startTour, endTour, clearPicks, closeModal, applyTheme, save, render, drawDrawer, cur, watchFlow };
 boot();
 }
 </script>
@@ -3987,6 +4226,26 @@ span.kpl.ft{width:38px;font-size:8.5px;padding:0;background:var(--p2)}
 .kf.two input:not([type=range]){height:38px;font-size:14px;padding:0 14px}
 .kchips input[type=color]{width:30px;height:26px;border:1px solid var(--rule2);border-radius:999px;background:none;padding:1px 3px;cursor:pointer}
 .kchips .tape{font-size:9.5px;padding:6px 8px 5px}
+.linkb{color:var(--acc);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+/* Ask Stash */
+.mbox.ask{width:min(720px,100%)}
+.askh{display:flex;align-items:center;gap:10px}.askh .askk{margin-left:auto;font-size:10.5px}
+.askin{display:flex;align-items:center;gap:10px;height:56px;border-radius:999px;background:var(--p2);padding:0 20px;margin:14px 0 12px;color:var(--acc);box-shadow:inset 0 0 0 1.5px transparent;transition:box-shadow .15s}
+.askin:focus-within{box-shadow:inset 0 0 0 1.5px var(--acc);background:var(--p1)}
+.askin input{flex:1;border:0;background:none;outline:0;font:600 17px var(--sans);color:var(--ink)}
+.askin input::placeholder{color:var(--dim);font-weight:500}
+.askchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:30px}
+.askchips button.tape{cursor:pointer;text-transform:none;letter-spacing:0;font:700 12.5px var(--sans);padding:7px 11px}
+.asklbl{font:800 10px var(--sans);letter-spacing:.13em;text-transform:uppercase;color:var(--dim);margin-right:4px;display:block}
+.askchips .asklbl{display:inline}
+.askunk{font-size:12.5px;color:var(--dim);margin-left:6px}
+.askn{margin-right:auto;align-self:center;font:800 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.asknote{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;padding:12px 14px;border-radius:var(--r2);background:var(--p2);margin-bottom:6px;font-size:14px;font-weight:600;color:var(--ink);transition:background .12s}
+.asknote svg{color:var(--acc);margin-top:3px}
+.asknote:hover{background:var(--chip)}
+.askempty{padding:26px 6px;display:grid;gap:4px}.askempty b{font-size:15px}.askempty span{color:var(--mut);font-size:13.5px}
+.mbox.ask .mlist{max-height:48vh;margin-top:10px}
+.btn[hidden],.mini[hidden]{display:none!important}
 </style>
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
