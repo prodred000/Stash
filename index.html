@@ -3545,19 +3545,26 @@ function themeEditor() {
 
 // ============ patch notes: what changed in each update (newest first). Add an entry at the top for every update. ============
 const PATCH_NOTES = [
+  { v: '1.7', date: 'Dec 22, 2026', title: 'Your colors', items: [
+    'Customize every color: background, panels, sidebar, cards, text, tags, waveforms, the player and more. Settings → Customize every color.',
+    'Pick the color for every key. It shows on beat covers, and on waveforms when Waveform color is set to By key.',
+    'Presets (Midnight, FL grey, Blood, Mint, Sunset, Mono), separate colors for light and dark mode, and theme codes to share your look with friends.',
+    'What\'s new now shows every update you missed, not just the latest.'] },
+  { v: '1.6', date: 'Dec 22, 2026', title: 'Sold beats and a better list', items: [
+    'Sold beats: tap Sold on any beat (or pick a few and hit Mark sold) and it lands in its own Sold beats folder in the sidebar.',
+    'List view redone: cleaner rows, a play tile for every beat, and checkboxes to pick several at once.',
+    'The player stops after each beat now. Click the mode button for In order, Shuffle or Radio.',
+    'Beats you play from Ask Stash stay inside its results, so a "surprise me" plays one beat and stops.',
+    'Kits: use your own cover image, your own logo and your own picture under each FL folder. Your pictures are remembered.',
+    'Patch notes, right here.'] },
   { v: '1.5', date: 'Dec 22, 2026', title: 'The pink update', items: [
     'A whole new look: bright, pink, rounded, and every beat gets its own color cover from its key. Dark mode got the same treatment.',
     'Make a kit: drop sounds in and get a finished kit with sorted folders, clean names, a cover, a READ ME, a zip, and an optional free demo kit.',
-    'Cover maker with 7 title styles, 7 backgrounds, fonts, colors, sparkles and more, or upload your own cover.',
+    'Cover maker with 7 title styles, 7 backgrounds, fonts, colors, sparkles and more.',
     'FL Studio browser look for kits: colored folder names, a picture under each folder, your cover at the top and a logo at the bottom.',
     'Ask Stash: type what you want ("rage beats around 160 I haven\'t posted") and it finds it. Press / anywhere.',
     'Auto backup: pick a folder (like one that syncs to OneDrive or Google Drive) and your library saves itself there.',
-    'Artwork for each beat now has all the new cover styles.',
-    'The player stops after each beat now. Click the mode button for In order, Shuffle or Radio.',
-    'Sold beats: tap Sold on any beat (or pick a few and hit Mark sold) and it lands in its own Sold beats folder in the sidebar.',
-    'List view redone: cleaner rows, a play tile for every beat, and checkboxes to pick several at once.',
-    'Customize every color: backgrounds, panels, text, tags, waveforms, the player and the color of every key. Presets, and theme codes to share with friends. Settings → Customize every color.',
-    'Patch notes, right here.'] },
+    'Artwork for each beat now has all the new cover styles.'] },
   { v: '1.4', date: 'Dec 21, 2026', title: 'Player and release tracking', items: [
     'Next and previous buttons, N and P keys, and Shuffle and Radio modes.',
     'Favorites, notes on every beat, and posted status (YouTube, BeatStars, sold, placement) with a "Not posted yet" view.',
@@ -3569,9 +3576,11 @@ const PATCH_NOTES = [
     'Much more accurate BPM and key, and sharper sound tags (808 glides, distorted 808, rage, pluggnb, jerk and more).',
     'Upload info, Match a sound, and Artwork for thumbnails.'] }
 ];
+// the updates this person hasn't seen yet (everything newer than the last one they saw)
+function unseenNotes() { const seen = S.lib?.settings.seenPatch || '1.4', i = PATCH_NOTES.findIndex(p => p.v === seen); return i < 0 ? PATCH_NOTES.slice(0, 1) : PATCH_NOTES.slice(0, i); }
 function whatsNew(all) {
-  const list = all ? PATCH_NOTES : PATCH_NOTES.slice(0, 1);
-  modal(`<div class="pnh"><h2>${all ? 'Patch notes' : 'What\'s new'}</h2><span class="tape">v${PATCH_NOTES[0].v}</span></div>
+  const list = all ? PATCH_NOTES : unseenNotes();
+  modal(`<div class="pnh"><h2>${all ? 'Patch notes' : list.length > 1 ? `${list.length} new updates` : 'What\'s new'}</h2><span class="tape">v${PATCH_NOTES[0].v}</span></div>
     <div class="pnl">${list.map(p => `<section class="pn"><div class="pnt"><b>${esc(p.title)}</b><span>v${esc(p.v)} · ${esc(p.date)}</span></div><ul>${p.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></section>`).join('')}</div>
     <div class="mact">${all ? '' : '<button class="btn ghost" id="pnAll">All patch notes</button>'}<button class="btn" id="pnOk">Nice</button></div>`);
   $('mbox').classList.add('mid');
