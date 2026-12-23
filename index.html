@@ -2916,7 +2916,7 @@ const COV_STYLES = [['sticker', 'Sticker'], ['chrome', 'Chrome'], ['bubble', 'Bu
 const COV_BGS = [['mesh', 'Glow'], ['waves', 'Satin'], ['halftone', 'Halftone'], ['grid', 'Grid'], ['burst', 'Burst'], ['solid', 'Solid'], ['photo', 'Photo']];
 const COV_FONTS = [['wide', 'Wide', '400 {s}px "Stash Wide"'], ['block', 'Block', '400 {s}px "Archivo Black"'], ['round', 'Round', '900 {s}px Montserrat'], ['mono', 'Typewriter', '700 {s}px "Anonymous Pro"']];
 const COV_COLS = [['acc', 'Accent'], ['#121016', 'Ink'], ['#ffffff', 'White'], ['hue', 'Match cover']];
-const COV_DEF = { style: 'sticker', bg: 'mesh', dark: false, col: 'acc', font: 'wide', size: 100, tilt: 3, sub: '', count: '', type: true, prod: true, tags: true, cnt: true, spark: false, frame: false, grain: false, chrome: false, seed: 7 };
+const COV_DEF = { mode: 'make', fit: 'fill', demoTag: true, style: 'sticker', bg: 'mesh', dark: false, col: 'acc', font: 'wide', size: 100, tilt: 3, sub: '', count: '', type: true, prod: true, tags: true, cnt: true, spark: false, frame: false, grain: false, chrome: false, seed: 7 };
 const covOf = k => (k.cov = Object.assign({}, COV_DEF, k.cov || {}));
 const hsl = (h, s, l, a = 1) => `hsla(${(h % 360 + 360) % 360},${s}%,${l}%,${a})`;
 function hslRgb(h, s, l) { h = ((h % 360) + 360) % 360 / 360; s /= 100; l /= 100; const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q, f = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; }; return [f(h + 1 / 3) * 255, f(h) * 255, f(h - 1 / 3) * 255]; }
@@ -3076,8 +3076,19 @@ function kitTitle(g, text, cx, cy, maxW, maxH, size, o = COV_DEF, k = S.kit || {
   });
   g.textAlign = 'left'; g.restore(); return top + lines.length * lh;
 }
+function drawOwn(g, im, W, H, fit) {
+  // the producer's own picture: fill the square, or show it whole over a blurred copy of itself
+  const fill = Math.max(W / im.width, H / im.height), cont = Math.min(W / im.width, H / im.height);
+  g.save(); g.filter = fit === 'fit' ? `blur(${Math.round(W / 40)}px) brightness(.85)` : 'none'; g.drawImage(im, (W - im.width * fill) / 2, (H - im.height * fill) / 2, im.width * fill, im.height * fill); g.restore();
+  if (fit === 'fit') g.drawImage(im, (W - im.width * cont) / 2, (H - im.height * cont) / 2, im.width * cont, im.height * cont);
+}
 function drawKitCover(cv, plan, demo) {
   const k = S.kit, o = covOf(k), W = 1500, H = 1500, g = cv.getContext('2d'); cv.width = W; cv.height = H;
+  if (o.mode === 'own' && k.ownCover) {
+    drawOwn(g, k.ownCover, W, H, o.fit);
+    if (demo && o.demoTag) kitPill(g, 70, 70, 'FREE DEMO', '400 46px "Stash Wide"', S.lib.settings.accent || '#ff3fa4', '#fff', 34, 90);
+    return;
+  }
   kitBg(g, W, H, k, o);
   const ink = '#121016', pad = 90, sounds = plan.files.filter(f => f.it.kind === 'audio').length, acc = S.lib.settings.accent || '#ff3fa4';
   if (o.frame) { g.strokeStyle = o.dark || o.bg === 'photo' ? 'rgba(255,255,255,.7)' : 'rgba(18,16,22,.75)'; g.lineWidth = 5; g.beginPath(); g.roundRect(40, 40, W - 80, H - 80, 46); g.stroke(); }
@@ -3101,7 +3112,8 @@ function drawKitCover(cv, plan, demo) {
 }
 function drawKitContents(cv, plan) {
   const k = S.kit, o = covOf(k), W = 1080, H = 1350, g = cv.getContext('2d'); cv.width = W; cv.height = H;
-  kitBg(g, W, H, k, o); if (o.spark) kitSparkles(g, W, H, Object.assign({}, o, { seed: o.seed + 9 }), k);
+  const own = o.mode === 'own' && k.ownCover;
+  if (own) { drawOwn(g, k.ownCover, W, H, 'fill'); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(0, 0, W, H); } else { kitBg(g, W, H, k, o); if (o.spark) kitSparkles(g, W, H, Object.assign({}, o, { seed: o.seed + 9 }), k); }
   const ink = '#121016', pad = 70, acc = S.lib.settings.accent || '#ff3fa4';
   kitTitle(g, k.name || 'My ' + k.type, W / 2, 225, W - pad * 2.4, 250, 150, Object.assign({}, o, o.style === 'minimal' ? { style: 'sticker' } : {}), k);
   g.fillStyle = o.dark ? 'rgba(18,16,22,.88)' : 'rgba(255,255,255,.9)'; g.beginPath(); g.roundRect(pad, 430, W - pad * 2, H - 430 - pad, 44); g.fill();
@@ -3127,7 +3139,13 @@ function covShuffle(k) {
 }
 function covControlsHTML(k) {
   const o = covOf(k), chip = (attr, v, l, on) => `<button class="tape${on ? '' : ' auto'}" data-${attr}="${v}" aria-pressed="${on}">${l}</button>`;
-  return `<details class="kcov"${k.covOpen === false ? '' : ' open'}><summary>Cover options</summary>
+  const modeRow = `<div class="kf"><span>Cover</span><div class="kchips">${chip('cmode', 'make', 'Design it here', o.mode !== 'own')}${chip('cmode', 'own', 'Use my own image', o.mode === 'own')}</div></div>`;
+  if (o.mode === 'own') return `<details class="kcov"${k.covOpen === false ? '' : ' open'}><summary>Cover options</summary>${modeRow}
+    <div class="kf"><span>Your cover</span><div class="kchips"><button class="mini" data-kact="owncover">${ic.up}${k.ownCover ? 'Change image' : 'Pick an image'}</button>${k.ownCover ? `<button class="mini" data-kact="owncoverx">${ic.x}Remove</button>` : ''}</div><span class="note" style="margin-top:2px">${k.ownCover ? `${k.ownCover.width}×${k.ownCover.height}. ` : ''}Square, at least 1500×1500, looks best. It's used as the cover, in the zip and at the top of the kit in FL.</span></div>
+    <div class="kf"><span>Not square?</span><div class="kchips">${chip('cfit', 'fill', 'Fill the square', o.fit !== 'fit')}${chip('cfit', 'fit', 'Show it whole', o.fit === 'fit')}</div></div>
+    <div class="kf"><span>Demo kit</span><div class="kchips">${chip('ctog', 'demoTag', 'Add a FREE DEMO tag to the demo cover', o.demoTag)}</div></div>
+  </details>`;
+  return `<details class="kcov"${k.covOpen === false ? '' : ' open'}><summary>Cover options</summary>${modeRow}
     <div class="kf"><span>Title style</span><div class="kchips">${COV_STYLES.map(([v, l]) => chip('cstyle', v, l, o.style === v)).join('')}</div></div>
     <div class="kf"><span>Background</span><div class="kchips">${COV_BGS.map(([v, l]) => chip('cbg', v, l, o.bg === v)).join('')}${chip('cdark', 1, 'Dark', o.dark)}</div></div>
     <div class="kf" id="kPhotoRow"${o.bg === 'photo' ? '' : ' hidden'}><span>Photo</span><div class="kchips"><button class="mini" data-kact="photo">${ic.up}${k.photo ? 'Change photo' : 'Pick a photo'}</button></div></div>
@@ -3143,8 +3161,8 @@ function covControlsHTML(k) {
 // ============ FL Studio browser look: colored folder names, a picture under each folder, a banner and a logo ============
 // FL Studio reads a small "<folder>.nfo" text file sitting next to each folder: Color, Tip (hover text), HeightOfs
 // (extra row height), SortGroup (order) and Bitmap (a picture drawn under the folder name, path relative to the .nfo).
-const FL_DEF = { on: true, colorMode: 'cover', color: '#ff3fa4', colors: {}, labels: 'pill', banner: true, logo: true, tip: '', height: 2, size: 240, case: 'as', order: 'kit' };
-const FL_LABELS = [['pill', 'Shiny pill'], ['name', 'Name sticker'], ['strip', 'Cover strip'], ['bars', 'Waveform bars'], ['none', 'None']];
+const FL_DEF = { logoMode: 'name', on: true, colorMode: 'cover', color: '#ff3fa4', colors: {}, labels: 'pill', banner: true, logo: true, tip: '', height: 2, size: 240, case: 'as', order: 'kit' };
+const FL_LABELS = [['pill', 'Shiny pill'], ['name', 'Name sticker'], ['strip', 'Cover strip'], ['bars', 'Waveform bars'], ['own', 'My own pictures'], ['none', 'None']];
 const FL_COLORS = [['cover', 'Match cover'], ['rainbow', 'Rainbow'], ['one', 'One color'], ['each', 'Pick each']];
 const flOf = k => (k.fl = Object.assign({}, FL_DEF, k.fl || {}, { colors: Object.assign({}, (k.fl || {}).colors) }));
 const hexOf = (h, s, l) => '#' + hslRgb(h, s, l).map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
@@ -3158,7 +3176,9 @@ function flFolderColor(k, cat, i, n) {
 // FL is a Delphi app: colors are written $BBGGRR (blue first)
 const flColorCode = hex => { const h = hex.replace('#', ''); return '$' + (h.slice(4, 6) + h.slice(2, 4) + h.slice(0, 2)).toUpperCase(); };
 const flCats = k => KIT_CATS.filter(c => k.items.some(i => i.cat === c[0]));
+function flOwnImage(im, W, maxH) { const h = Math.min(maxH, Math.round(W * im.height / im.width)), w = Math.round(h * im.width / im.height), c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, w, h); return c; }
 function flLabelImage(k, cat, i, n) {
+  if (flOf(k).labels === 'own') { const im = (k.ownLabels || {})[cat]; return im ? flOwnImage(im, flOf(k).size, Math.round(flOf(k).size * 0.6)) : null; }
   const fl = flOf(k), W = fl.size, H = fl.labels === 'name' ? Math.round(W * 0.2) : Math.round(W * 0.15), c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d'), col = flFolderColor(k, cat, i, n), hue = k.hue % 360;
   if (fl.labels === 'pill') {
@@ -3188,6 +3208,7 @@ function flLabelImage(k, cat, i, n) {
 }
 function flBanner(k, plan) { const big = document.createElement('canvas'); drawKitCover(big, plan, false); const W = flOf(k).size, c = document.createElement('canvas'); c.width = c.height = W; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.beginPath(); g.roundRect(0, 0, W, W, W * 0.06); g.clip(); g.drawImage(big, 0, 0, W, W); return c; }
 function flLogo(k) {
+  if (flOf(k).logoMode === 'own' && k.ownLogo) return flOwnImage(k.ownLogo, Math.round(flOf(k).size * 1.15), Math.round(flOf(k).size * 1.15));
   const W = Math.round(flOf(k).size * 1.15), H = Math.round(W * 0.5), c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d'); kitTitle(g, k.name || 'My ' + k.type, W / 2, H / 2, W * 0.92, H * 0.9, H * 0.42, Object.assign({}, covOf(k), { style: covOf(k).style === 'minimal' ? 'sticker' : covOf(k).style }), k);
   return c;
@@ -3200,9 +3221,9 @@ function flAssets(k, plan) {
   out.nfo.push({ path: root + '.nfo', text: nfo({ Tip: tip, Color: flColorCode(S.lib.settings.accent || '#ff3fa4'), HeightOfs: fl.height, Bitmap: fl.banner ? `${root}/${img}/banner.png` : undefined }) });
   if (fl.banner) out.images.push({ path: `${root}/${img}/banner.png`, canvas: flBanner(k, plan) });
   cats.forEach((c, i) => {
-    const name = kitFolderName(c[0]), file = c[0] + '.png';
-    out.nfo.push({ path: `${root}/${name}.nfo`, text: nfo({ Tip: `${name} - ${plan.files.filter(f => f.it.cat === c[0]).length} - ${tip}`, Color: flColorCode(flFolderColor(k, c[0], i, cats.length)), HeightOfs: fl.height, SortGroup: i + 1, Bitmap: fl.labels !== 'none' ? `${img}/${file}` : undefined }) });
-    if (fl.labels !== 'none') out.images.push({ path: `${root}/${img}/${file}`, canvas: flLabelImage(k, c[0], i, cats.length) });
+    const name = kitFolderName(c[0]), file = c[0] + '.png', lab = fl.labels !== 'none' ? flLabelImage(k, c[0], i, cats.length) : null;
+    out.nfo.push({ path: `${root}/${name}.nfo`, text: nfo({ Tip: `${name} - ${plan.files.filter(f => f.it.cat === c[0]).length} - ${tip}`, Color: flColorCode(flFolderColor(k, c[0], i, cats.length)), HeightOfs: fl.height, SortGroup: i + 1, Bitmap: lab ? `${img}/${file}` : undefined }) });
+    if (lab) out.images.push({ path: `${root}/${img}/${file}`, canvas: lab });
   });
   if (fl.logo) {
     out.dirs.push(`${root}/-/`);
@@ -3217,7 +3238,7 @@ function flPreviewHTML(k) {
   const fl = flOf(k), plan = kitPlan(false), cats = flCats(k), folderIc = '<svg width="13" height="11" viewBox="0 0 13 11"><path d="M0 1.5C0 .7.6 0 1.4 0h3.3l1.4 1.6h5.5c.8 0 1.4.6 1.4 1.4v6.6c0 .8-.6 1.4-1.4 1.4H1.4C.6 11 0 10.4 0 9.6z" fill="currentColor"/></svg>';
   const row = (name, col, imgUrl, indent) => `<div class="flrow" style="padding-left:${8 + indent * 14}px;margin-bottom:${fl.height}px"><span class="flic" style="color:${col}">${folderIc}</span><span style="color:${col}">${esc(name)}</span></div>${imgUrl ? `<img class="flimg" style="margin-left:${22 + indent * 14}px" src="${imgUrl}" alt="">` : ''}`;
   let h = row(kitSafe(k.name || 'My ' + k.type), S.lib.settings.accent || '#ff3fa4', fl.banner && k.items.length ? flBanner(k, plan).toDataURL() : '', 0);
-  cats.forEach((c, i) => { h += row(kitFolderName(c[0]), flFolderColor(k, c[0], i, cats.length), fl.labels !== 'none' ? flLabelImage(k, c[0], i, cats.length).toDataURL() : '', 1); });
+  cats.forEach((c, i) => { const lab = fl.labels !== 'none' ? flLabelImage(k, c[0], i, cats.length) : null; h += row(kitFolderName(c[0]), flFolderColor(k, c[0], i, cats.length), lab ? lab.toDataURL() : '', 1); });
   if (fl.logo && k.items.length) h += row('-', '#808080', flLogo(k).toDataURL(), 1);
   return `<div class="flwin"><div class="flbar"><span>Browser</span><i>ALL</i></div><div class="fllist">${k.items.length ? h : '<p class="note" style="padding:10px">Add sounds to see the kit here.</p>'}</div></div>`;
 }
@@ -3229,8 +3250,10 @@ function flControlsHTML(k) {
     <div class="kf"><span>Folder name colors</span><div class="kchips">${FL_COLORS.map(([v, l]) => chip('flcm', v, l, fl.colorMode === v)).join('')}${fl.colorMode === 'one' ? `<input type="color" id="kFlCol" value="${fl.color}" aria-label="Folder name color">` : ''}</div></div>
     ${fl.colorMode === 'each' ? `<div class="flpick">${cats.map((c, i) => `<label><input type="color" data-flc="${c[0]}" value="${flFolderColor(k, c[0], i, cats.length)}">${esc(kitFolderName(c[0]))}</label>`).join('') || '<span class="note">Add sounds first.</span>'}</div>` : ''}
     <div class="kf"><span>Picture under each folder</span><div class="kchips">${FL_LABELS.map(([v, l]) => chip('fllab', v, l, fl.labels === v)).join('')}</div></div>
+    ${fl.labels === 'own' ? `<div class="flown">${cats.map(c => { const im = (k.ownLabels || {})[c[0]]; return `<div class="florow"><span>${esc(kitFolderName(c[0]))}</span>${im ? `<img src="${flOwnImage(im, 120, 40).toDataURL()}" alt="">` : '<i>no picture</i>'}<button class="mini" data-flimg="${c[0]}">${im ? 'Change' : 'Pick'}</button>${im ? `<button class="ib" data-flimgx="${c[0]}" aria-label="Remove picture">${ic.x}</button>` : ''}</div>`; }).join('') || '<span class="note">Add sounds first.</span>'}<span class="note">PNG with a see-through background works best. Folders without a picture just show their name.</span></div>` : ''}
     <div class="kf"><span>Folder names</span><div class="kchips">${[['upper', 'UPPERCASE'], ['as', 'As typed'], ['lower', 'lowercase']].map(([v, l]) => chip('flcase', v, l, fl.case === v)).join('')}</div><span class="note" style="margin-top:2px">Rename any folder by clicking its name in the list of sounds.</span></div>
     <div class="kf"><span>Show</span><div class="kchips">${chip('fltog', 'banner', 'Cover at the top', fl.banner)}${chip('fltog', 'logo', 'Logo at the bottom', fl.logo)}</div></div>
+    ${fl.logo ? `<div class="kf"><span>Logo</span><div class="kchips">${chip('fllogo', 'name', 'Kit name sticker', fl.logoMode !== 'own')}${chip('fllogo', 'own', 'My own logo', fl.logoMode === 'own')}${fl.logoMode === 'own' ? `<button class="mini" data-kact="ownlogo">${ic.up}${k.ownLogo ? 'Change logo' : 'Pick a logo'}</button>` : ''}</div></div>` : ''}
     <div class="kf two"><label><span>Picture width <b class="sv" id="kFlSizeV">${fl.size}px</b></span><input type="range" id="kFlSize" min="160" max="320" step="10" value="${fl.size}"></label><label><span>Row spacing <b class="sv" id="kFlHV">${fl.height}</b></span><input type="range" id="kFlH" min="0" max="12" value="${fl.height}"></label></div>
     <label class="kf"><span>Hover text</span><input id="kFlTip" value="${esc(fl.tip)}" placeholder="${esc((k.name || 'My kit') + (k.tag ? ' by ' + k.tag : ''))}" autocomplete="off"></label>` : ''}
   </details>`;
@@ -3294,11 +3317,26 @@ let kitCvT = 0;
 function kitCoverPreview() {
   clearTimeout(kitCvT); kitCvT = setTimeout(async () => { const cv = $('kCv'); if (!cv) return; await kitFonts(); drawKitCover(cv, kitPlan(false), false); const p = $('kFlPrev'); if (p) p.innerHTML = flPreviewHTML(S.kit); }, 120);
 }
-function kitPhoto(done) {
-  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
-  inp.onchange = async () => { const f = inp.files[0]; if (!f) return; try { S.kit.photo = await createImageBitmap(f); covOf(S.kit).bg = 'photo'; done(); } catch { toast("Couldn't open that picture. Try a JPG or PNG."); } };
+// the producer's own pictures (cover, background photo, logo, folder pictures), kept in this browser between visits
+const kimg = {
+  db: null,
+  open() { return this.db || (this.db = new Promise((res, rej) => { const r = indexedDB.open('stash-kit', 1); r.onupgradeneeded = () => r.result.createObjectStore('img'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
+  async put(key, blob) { try { const db = await this.open(); await new Promise(res => { const tx = db.transaction('img', 'readwrite'); if (blob) tx.objectStore('img').put(blob, key); else tx.objectStore('img').delete(key); tx.oncomplete = res; tx.onerror = res; }); } catch {} },
+  async all() { try { const db = await this.open(); return await new Promise(res => { const out = {}, c = db.transaction('img').objectStore('img').openCursor(); c.onsuccess = () => { const x = c.result; if (x) { out[x.key] = x.value; x.continue(); } else res(out); }; c.onerror = () => res(out); }); } catch { return {}; } }
+};
+function kitImgSet(key, bm) { const k = S.kit; if (key === 'cover') k.ownCover = bm; else if (key === 'photo') k.photo = bm; else if (key === 'logo') k.ownLogo = bm; else if (key.startsWith('f:')) { k.ownLabels = k.ownLabels || {}; if (bm) k.ownLabels[key.slice(2)] = bm; else delete k.ownLabels[key.slice(2)]; } }
+async function kitLoadImages() {
+  const k = S.kit; if (k.imgsLoaded) return false; k.imgsLoaded = true;
+  const all = await kimg.all(); let any = false;
+  for (const [key, blob] of Object.entries(all)) { const bm = await createImageBitmap(blob).catch(() => null); if (bm) { kitImgSet(key, bm); any = true; } }
+  return any;
+}
+function kitPickImage(key, done) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp,image/gif';
+  inp.onchange = async () => { const f = inp.files[0]; if (!f) return; try { const bm = await createImageBitmap(f); kitImgSet(key, bm); kimg.put(key, f); done(); } catch { toast("Couldn't open that picture. Try a JPG or PNG."); } };
   inp.click();
 }
+function kitPhoto(done) { kitPickImage('photo', () => { covOf(S.kit).bg = 'photo'; done(); }); }
 function kitPick(folder) {
   const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; if (folder) inp.webkitdirectory = true;
   inp.onchange = () => kitAdd([...inp.files].map(f => ({ file: f, path: f.webkitRelativePath || f.name })));
@@ -3355,7 +3393,15 @@ function kitWire() {
     if (d.ccol) { o.col = d.ccol; return covRedraw(); }
     if (d.cfont) { o.font = d.cfont; return covRedraw(); }
     if (d.ctog) { o[d.ctog] = !o[d.ctog]; return covRedraw(); }
-    if (d.kact === 'shuffle') { covShuffle(k); return covRedraw(); }
+    if (d.cmode) { o.mode = d.cmode; covRedraw(); if (d.cmode === 'own' && !k.ownCover) kitPickImage('cover', covRedraw); return; }
+    if (d.cfit) { o.fit = d.cfit; return covRedraw(); }
+    if (d.kact === 'owncover') return kitPickImage('cover', covRedraw);
+    if (d.kact === 'owncoverx') { k.ownCover = null; kimg.put('cover', null); o.mode = 'make'; return covRedraw(); }
+    if (d.fllogo) { flOf(k).logoMode = d.fllogo; flRedraw(); if (d.fllogo === 'own' && !k.ownLogo) kitPickImage('logo', flRedraw); return; }
+    if (d.kact === 'ownlogo') return kitPickImage('logo', flRedraw);
+    if (d.flimg) return kitPickImage('f:' + d.flimg, flRedraw);
+    if (d.flimgx) { kitImgSet('f:' + d.flimgx, null); kimg.put('f:' + d.flimgx, null); return flRedraw(); }
+    if (d.kact === 'shuffle') { covShuffle(k); if (o.mode === 'own') o.mode = 'make'; return covRedraw(); }
     const fl = flOf(k);
     if (d.flcm) { fl.colorMode = d.flcm; return flRedraw(); }
     if (d.fllab) { fl.labels = d.fllab; return flRedraw(); }
@@ -3378,6 +3424,7 @@ function kitWire() {
   };
   $('kit').onkeydown = e => { if (e.key === 'Enter' && (e.target.classList.contains('kname') || e.target.classList.contains('kfname'))) e.target.blur(); };
   kitDraw();
+  kitLoadImages().then(any => { if (any && $('kCovBox')) { $('kCovBox').innerHTML = covControlsHTML(k); $('kFlWrap').innerHTML = flControlsHTML(k); kitCoverPreview(); } });
 }
 
 // ============ Ask Stash: plain-English search, worked out right here (no AI service; nothing leaves the computer) ============
@@ -4461,6 +4508,12 @@ span.kpl.ft{width:38px;font-size:8.5px;padding:0;background:var(--p2)}
 .kgh .kfname{font:400 17px var(--disp);letter-spacing:-.03em;border:0;border-bottom:1px dashed transparent;background:none;color:var(--ink);padding:0;outline:0;width:auto;min-width:60px;field-sizing:content;max-width:260px}
 .kgh .kfname:hover{border-color:var(--rule2)}.kgh .kfname:focus{border-color:var(--acc)}
 #kFlWrap .kcov{margin-top:0}
+.flown{display:grid;gap:6px;margin-top:12px}
+.florow{display:flex;align-items:center;gap:8px;background:var(--p2);border-radius:10px;padding:6px 8px;font-size:12.5px;font-weight:700}
+.florow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.florow img{max-height:28px;max-width:90px;border-radius:4px;background:repeating-conic-gradient(#0001 0 25%,#0000 0 50%) 0 0/10px 10px}
+.florow i{font-style:normal;color:var(--dim);font-weight:600;font-size:12px}
+.florow .ib{width:28px;height:28px}
 </style>
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
