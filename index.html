@@ -1432,7 +1432,7 @@ const ic = {
 };
 const keyName = k => k ? NOTE[k.pc] + (k.minor ? 'm' : '') : '';
 const keyLong = k => k ? NOTE[k.pc] + (k.minor ? ' minor' : ' major') : 'Unknown';
-const hueOf = k => k ? (FIFTHS[k.minor ? (k.pc + 3) % 12 : k.pc] * 30 + 330) % 360 : null; // relative keys share a color
+const hueOf = k => k ? (keyCustom(k) ? hexHue(keyCustom(k)) : (FIFTHS[k.minor ? (k.pc + 3) % 12 : k.pc] * 30 + 330) % 360) : null; // relative keys share a color unless the producer picks their own
 const extOf = p => (p.match(/\.([a-z0-9]+)$/i) || [, ''])[1].toLowerCase();
 const sepOf = p => p.includes('\\') ? '\\' : '/';
 const baseOf = p => p.split(/[\\/]/).pop();
@@ -1480,6 +1480,7 @@ function applyTheme() {
   // readable text on the accent
   const h = st.accent.replace('#', ''), r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
   document.documentElement.style.setProperty('--on', (0.299 * r + 0.587 * g + 0.114 * b) > 140 ? '#14110d' : '#fbf8f2');
+  applyCustomColors(mode);
 }
 
 // ============ disk ============
@@ -1875,7 +1876,7 @@ function cardHTML(b, n = 0, still = false) {
   if (list) {
     // list view: one tidy row per beat, with its own color tile to play from and a checkbox to pick it
     const hasAudio = (b.files || []).some(f => f.kind === 'audio');
-    return `<article class="card lrow${S.sel === b.id ? ' sel' : ''}${pk ? ' picked' : ''}${playing ? ' playing' : ''}${h == null ? ' nokey' : ''}${still ? ' still' : ''}" data-id="${b.id}" tabindex="0" style="--h:${h ?? 0};--v:${[...String(b.id)].reduce((a, c) => a * 31 + c.charCodeAt(0) & 1023, 7) % 50 - 25};--beat:${b.bpm ? (60 / b.bpm).toFixed(3) : 0.5}s;--n:${Math.min(n, 18)}">
+    return `<article class="card lrow${S.sel === b.id ? ' sel' : ''}${pk ? ' picked' : ''}${playing ? ' playing' : ''}${h == null ? ' nokey' : ''}${still ? ' still' : ''}" data-id="${b.id}" tabindex="0" style="--h:${h ?? 0};${keyCustom(b.key) ? `--kc:${keyCustom(b.key)};` : ''}--v:${[...String(b.id)].reduce((a, c) => a * 31 + c.charCodeAt(0) & 1023, 7) % 50 - 25};--beat:${b.bpm ? (60 / b.bpm).toFixed(3) : 0.5}s;--n:${Math.min(n, 18)}">
     <button class="pick" data-pick="${b.id}" aria-pressed="${pk}" aria-label="Select ${esc(b.name)}">${pk ? checkSvg : ''}</button>
     <div class="lcov cover${busy ? ' listen' : ''}">${hasAudio && !busy ? `<button class="pb${playing ? ' on' : ''}" data-play="${b.id}" aria-label="${playing ? 'Pause' : 'Play'} ${esc(b.name)}">${pbInner()}</button>` : `<span class="lbusy">${busy ? (b.status === 'queued' ? 'IN LINE' : '···') : ''}</span>`}</div>
     <div class="lnm"><h3 title="${esc(b.name)}">${esc(b.name)}</h3><div class="lmeta"><span>${catNo(b, n)}</span>${b.key ? `<span class="lcam">${camelot(b.key)}</span>` : ''}<span>${kinds.map(esc).join(' + ')}</span>${(b.posted || []).includes('sold') ? '<span class="lpost sold">SOLD</span>' : (b.posted || []).length ? '<span class="lpost">POSTED</span>' : ''}</div></div>
@@ -1885,7 +1886,7 @@ function cardHTML(b, n = 0, still = false) {
     <button class="fav${b.fav ? ' on' : ''}" data-fav="${b.id}" aria-pressed="${!!b.fav}" aria-label="Favorite ${esc(b.name)}">${b.fav ? ic.heart : ic.hearto}</button>
   </article>`;
   }
-  return `<article class="card${S.sel === b.id ? ' sel' : ''}${pk ? ' picked' : ''}${playing ? ' playing' : ''}${h == null ? ' nokey' : ''}${still ? ' still' : ''}" data-id="${b.id}" tabindex="0" style="--h:${h ?? 0};--v:${[...String(b.id)].reduce((a, c) => a * 31 + c.charCodeAt(0) & 1023, 7) % 50 - 25};--beat:${b.bpm ? (60 / b.bpm).toFixed(3) : 0.5}s;--n:${Math.min(n, 18)}">
+  return `<article class="card${S.sel === b.id ? ' sel' : ''}${pk ? ' picked' : ''}${playing ? ' playing' : ''}${h == null ? ' nokey' : ''}${still ? ' still' : ''}" data-id="${b.id}" tabindex="0" style="--h:${h ?? 0};${keyCustom(b.key) ? `--kc:${keyCustom(b.key)};` : ''}--v:${[...String(b.id)].reduce((a, c) => a * 31 + c.charCodeAt(0) & 1023, 7) % 50 - 25};--beat:${b.bpm ? (60 / b.bpm).toFixed(3) : 0.5}s;--n:${Math.min(n, 18)}">
     <div class="ch">${demo ? '' : `<button class="pick" data-pick="${b.id}" aria-pressed="${pk}" aria-label="Select ${esc(b.name)}">${pk ? checkSvg : ''}</button>`}<span class="cat">${catNo(b, n)}</span>${(b.posted || []).includes('sold') ? '<span class="soldtag">SOLD</span>' : ''}${demo ? '' : `<button class="fav${b.fav ? ' on' : ''}" data-fav="${b.id}" aria-pressed="${!!b.fav}" aria-label="Favorite ${esc(b.name)}">${b.fav ? ic.heart : ic.hearto}</button>`}${b.key ? `<span class="cam" title="Mixes well with beats of a nearby code">${camelot(b.key)}</span>` : ''}</div>
     <h3 title="${esc(b.name)}">${esc(b.name)}</h3>
     <div class="wv${busy ? ' listen' : ''}" style="--p:${prog}">${waveSVG(b.peaks, list ? 120 : 64)}${busy ? `<span class="lbl">${b.status === 'queued' ? 'IN LINE' : 'LISTENING'}</span>` : ''}${(b.files || []).some(f => f.kind === 'audio') && !busy ? `<button class="pb${playing ? ' on' : ''}" data-play="${b.id}" aria-label="${playing ? 'Pause' : 'Play'} ${esc(b.name)}">${pbInner()}</button>` : ''}</div>
@@ -1971,7 +1972,7 @@ function drawDrawer() {
   const keyWhy = b.keySrc === 'file' ? 'From the file name' : b.keyLock ? 'Set by you' : b.key ? (b.keyConf < 0.35 ? 'Not sure, so check it' : 'Detected') : '';
   const playing = P.id === b.id && !A.paused, prog = P.id === b.id && A.duration ? (A.currentTime / A.duration * 100).toFixed(2) + '%' : '0%';
   d.innerHTML = `
-    <div class="dh${h == null ? ' none' : ''}" style="--h:${h ?? 0};--v:${[...String(b.id)].reduce((a, c) => a * 31 + c.charCodeAt(0) & 1023, 7) % 50 - 25};--beat:${b.bpm ? (60 / b.bpm).toFixed(3) : 0.5}s">
+    <div class="dh${h == null ? ' none' : ''}" style="--h:${h ?? 0};${keyCustom(b.key) ? `--kc:${keyCustom(b.key)};` : ''}--v:${[...String(b.id)].reduce((a, c) => a * 31 + c.charCodeAt(0) & 1023, 7) % 50 - 25};--beat:${b.bpm ? (60 / b.bpm).toFixed(3) : 0.5}s">
       <div class="top"><span>${catNo(b)}</span>${b.key ? `<span class="cam">${camelot(b.key)}</span>` : ''}<span>${esc(b.files.map(kindLabel).filter((v, i, a) => a.indexOf(v) === i).join(' + '))}</span><button class="fav dfav${b.fav ? ' on' : ''}" data-fav="${b.id}" aria-pressed="${!!b.fav}" aria-label="Favorite" style="margin-left:auto;opacity:1;width:32px;height:32px">${b.fav ? ic.heart : ic.hearto}</button><button class="x" id="dClose" aria-label="Close" style="margin-left:6px">${ic.x}</button></div>
       <input class="nm" id="dName" value="${esc(b.name)}" aria-label="Beat name">
       <div class="dacts"><button class="mini" data-act="upload">${ic.up}Upload info</button><button class="mini" data-act="art">${ic.art}Artwork</button><button class="mini" data-act="snip"${b.files.some(f => f.kind === 'audio') ? '' : ' disabled'}>${ic.cut}Snippet</button><button class="mini" data-act="similar"${b.feats ? '' : ' disabled'}>${ic.match}Find similar</button></div>
@@ -2032,7 +2033,7 @@ async function play(id, fileIdx, auto, ctx) {
   $('pmeta').innerHTML = `<i class="led"></i>${esc([b.bpm && Math.round(b.bpm) + ' BPM', keyName(b.key), camelot(b.key)].filter(Boolean).join('  ·  '))}`;
   const pl = $('player'), hh = hueOf(b.key);
   pl.style.setProperty('--h', hh ?? 0); pl.style.setProperty('--beat', (b.bpm ? 60 / b.bpm : 0.5).toFixed(3) + 's');
-  pl.style.setProperty('--kc', hh == null || S.lib.settings.waveColor !== 'key' ? 'var(--acc)' : document.documentElement.dataset.mode === 'light' ? `hsl(${hh} 62% 40%)` : `hsl(${hh} 72% 63%)`);
+  pl.style.setProperty('--kc', hh == null || S.lib.settings.waveColor !== 'key' ? 'var(--acc)' : keyCustom(b.key) ? keyCustom(b.key) : document.documentElement.dataset.mode === 'light' ? `hsl(${hh} 62% 40%)` : `hsl(${hh} 72% 63%)`);
   $('pwave').innerHTML = waveSVG(b.peaks, 180); $('pp').disabled = false;
   (P.played = P.played || new Set()).add(id);
   mediaMeta(b);
@@ -2104,8 +2105,8 @@ $('pwave').onclick = e => { if (!A.duration) return; const r = e.currentTarget.g
 $('pwave').onkeydown = e => { if (!A.duration) return; if (e.key === 'ArrowRight') A.currentTime += 5; if (e.key === 'ArrowLeft') A.currentTime -= 5; };
 
 // ============ modal / toast ============
-function modal(html) { $('mbox').className = 'mbox'; $('mbox').innerHTML = html; $('modal').classList.add('open'); }
-function closeModal() { $('modal').classList.remove('open'); }
+function modal(html) { $('modal').classList.remove('side'); $('mbox').className = 'mbox'; $('mbox').innerHTML = html; $('modal').classList.add('open'); }
+function closeModal() { $('modal').classList.remove('open', 'side'); }
 $('modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
 let toastT = 0;
 function toast(txt, btn, fn) {
@@ -2193,6 +2194,7 @@ function settings() {
   const st = S.lib.settings;
   modal(`<h2>Settings</h2><p>Make Stash yours.</p>
     <h4 style="margin:20px 0 8px">Mode</h4><div class="seg" id="modeSeg">${['dark', 'light', 'system'].map(m => `<button data-mode="${m}" aria-pressed="${st.mode === m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div>
+    <div style="margin-top:14px"><button class="btn ghost" data-act="colors"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><circle cx="9" cy="9.5" r="1.4" fill="currentColor"/><circle cx="14.5" cy="8.5" r="1.4" fill="currentColor"/><circle cx="16" cy="13.5" r="1.4" fill="currentColor"/><path d="M11 16.5a1.8 1.8 0 1 1-3.4-.8"/></svg>Customize every color</button></div>
     <h4 style="margin:20px 0 8px">Waveform color</h4><div class="seg" id="waveSeg">${[['accent', 'Accent'], ['key', 'By key']].map(([v, l]) => `<button data-wavec="${v}" aria-pressed="${(st.waveColor || 'accent') === v}">${l}</button>`).join('')}</div>
     <h4 style="margin:20px 0 8px">Accent color</h4><div class="sw" id="accSw">${ACCENTS.map(a => `<button style="background:${a}" data-acc="${a}" aria-pressed="${st.accent === a}" aria-label="Accent ${a}"></button>`).join('')}<input type="color" id="accPick" value="${esc(st.accent)}" aria-label="Pick any color"></div>
     <h4 style="margin:22px 0 4px">Export folders Stash watches</h4><p style="margin:0 0 6px">New beats here show up in New beats. Stash asks before adding them.</p>
@@ -3448,6 +3450,99 @@ function kitWire() {
   kitLoadImages().then(any => { if (any && $('kCovBox')) { $('kCovBox').innerHTML = covControlsHTML(k); $('kFlWrap').innerHTML = flControlsHTML(k); kitCoverPreview(); } });
 }
 
+// ============ colors: every part of Stash, and the color of each key, the producer's own way ============
+const THEME_SLOTS = [
+  ['Page', [['bg', 'Background'], ['dot', 'Dot texture'], ['p1', 'Panels'], ['side', 'Sidebar'], ['cardBg', 'Beat cards'], ['p2', 'Inner boxes'], ['p3', 'Hover'], ['rule', 'Lines'], ['rule2', 'Borders']]],
+  ['Text', [['ink', 'Main text'], ['mut', 'Second text'], ['dim', 'Faint text'], ['on', 'Text on accent']]],
+  ['Accent', [['acc', 'Accent'], ['acc2', 'Second accent (gradients)']]],
+  ['Tags', [['chip', 'Tag background'], ['chipInk', 'Tag text'], ['chipLine', 'Tag border']]],
+  ['Waveforms and player', [['wave', 'Waveform'], ['waveLit', 'Played part'], ['bar', 'Player bar']]],
+  ['Status', [['sold', 'Sold tag'], ['led', 'Listening light']]]
+];
+const TH_KEYS = THEME_SLOTS.flatMap(g => g[1].map(x => x[0])).filter(k => k !== 'acc');
+const THEME_PRESETS = [
+  ['Stash pink', '#ff3fa4', null],
+  ['Midnight', '#8b6cff', { mode: 'dark', dark: { bg: '#07070d', p1: '#111120', p2: '#1a1a2e', p3: '#24243c', rule: '#20203a', rule2: '#33335a', ink: '#ecebff', mut: '#a3a1c9', dim: '#64628a', acc2: '#2fd4ff' } }],
+  ['FL grey', '#f59b2b', { mode: 'dark', dark: { bg: '#2b3034', p1: '#353b40', p2: '#3f464c', p3: '#4a5258', rule: '#2a2f33', rule2: '#555e65', ink: '#d9dee2', mut: '#a4adb3', dim: '#76808a', acc2: '#ffd23f', side: '#30363a', bar: '#30363a', chip: '#4a4136', chipInk: '#f5b45a', chipLine: '#6b5a42', wave: '#c9d0d4' } }],
+  ['Blood', '#e0213a', { mode: 'dark', dark: { bg: '#0c0607', p1: '#170c0e', p2: '#221214', p3: '#2e181b', rule: '#2a1518', rule2: '#45222a', ink: '#f6ecec', mut: '#b89a9d', dim: '#76595c', acc2: '#ff7a1a' } }],
+  ['Mint', '#13b98a', { mode: 'light', light: { bg: '#f1f8f5', p2: '#e6f2ed', p3: '#d8ebe3', rule: '#dbece4', rule2: '#c3ddd1', acc2: '#2fd4ff', chip: '#e3f7f0', chipLine: '#a8e6d2' } }],
+  ['Sunset', '#ff6a3d', { mode: 'light', light: { bg: '#fff6ef', p2: '#fdeee3', p3: '#fbe2d1', rule: '#f6e3d6', rule2: '#ecd0bd', acc2: '#ffb800', chip: '#fff0e8', chipLine: '#ffd0bd' } }],
+  ['Mono', '#121016', { mode: 'light', light: { bg: '#f4f4f4', p2: '#ececec', p3: '#e2e2e2', acc2: '#666666', chip: '#ececec', chipInk: '#121016', chipLine: '#cfcfcf', dot: '#e1e1e1', waveLit: '#121016' } }]
+];
+// ---- key colors (by Camelot code, so a key and its relative can share one)
+const CAMELOT_ORDER = Array.from({ length: 12 }, (_, i) => i + 1);
+const keyFromCode = code => { const n = +code.slice(0, -1), minor = code.endsWith('A'); for (let pc = 0; pc < 12; pc++) { const k = { pc, minor }; if (camelot(k) === code) return k; } return null; };
+const defaultKeyHue = k => (FIFTHS[k.minor ? (k.pc + 3) % 12 : k.pc] * 30 + 330) % 360;
+function hexHue(hex) { const h = hex.replace('#', ''), r = parseInt(h.slice(0, 2), 16) / 255, g = parseInt(h.slice(2, 4), 16) / 255, b = parseInt(h.slice(4, 6), 16) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; if (!d) return 0; let hu = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return Math.round((hu * 60 + 360) % 360); }
+const keyCustom = k => k ? (S.lib?.settings.keyColors || {})[camelot(k)] || '' : '';
+const keyColorHex = k => keyCustom(k) || hexOf(defaultKeyHue(k), 72, 63);
+// a resolved #rrggbb for any color variable, so a color picker can show it
+function cssHex(name) {
+  const el = document.createElement('i'); el.style.color = `var(--${name})`; el.style.display = 'none'; document.body.append(el);
+  const c = getComputedStyle(el).color; el.remove();
+  let m = c.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/), rgb;
+  if (m) rgb = [+m[1], +m[2], +m[3]];
+  else if ((m = c.match(/color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?/))) {
+    // a see-through mix: blend it over the page background the way it shows
+    const a = m[4] == null ? 1 : +m[4], bg = name === 'bg' ? [255, 255, 255] : (cssHex('bg').match(/\w\w/g) || []).map(x => parseInt(x, 16));
+    rgb = [m[1], m[2], m[3]].map((v, i) => v * 255 * a + (bg[i] ?? 255) * (1 - a));
+  } else return '#000000';
+  return '#' + rgb.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+}
+function applyCustomColors(mode) {
+  const st = S.lib.settings, ov = ((st.theme || {})[mode]) || {}, root = document.documentElement.style;
+  for (const k of TH_KEYS) { if (ov[k]) root.setProperty('--' + k, ov[k]); else if (k !== 'on') root.removeProperty('--' + k); }
+}
+function themeEditor() {
+  const st = S.lib.settings; st.theme = st.theme || { light: {}, dark: {} }; st.theme.light = st.theme.light || {}; st.theme.dark = st.theme.dark || {};
+  const mode = () => document.documentElement.dataset.mode === 'dark' ? 'dark' : 'light';
+  const body = () => {
+    const ov = st.theme[mode()], share = st.keyShare !== false, kc = st.keyColors || {};
+    const row = (k, l) => { const set = k === 'acc' ? st.accent !== ACCENTS[0] : !!ov[k]; return `<div class="throw${set ? ' set' : ''}"><span>${l}</span><button class="rs" data-threset="${k}">Reset</button><input type="color" data-th="${k}" value="${cssHex(k)}" aria-label="${l}"></div>`; };
+    const keyCell = code => { const k = keyFromCode(code); return `<label class="keyc"><input type="color" data-kc="${code}" value="${k ? keyColorHex(k) : '#888888'}"><b>${code}</b>${k ? keyName(k) : ''}</label>`; };
+    return `<div class="seg" style="margin-top:4px">${['light', 'dark'].map(m => `<button data-thmode="${m}" aria-pressed="${mode() === m}">${m === 'light' ? 'Light mode' : 'Dark mode'}</button>`).join('')}</div>
+      <p class="note" style="margin:8px 0 0">Light and dark mode each keep their own colors. Changes show right away.</p>
+      <div class="thgrp" style="margin-top:12px"><b>Presets</b><div class="thpre">${THEME_PRESETS.map(([n, a, p], i) => `<button data-thpre="${i}"><i style="background:linear-gradient(135deg,${a} 50%,${p ? (p[p.mode].bg || '#fff') : '#f6f5f9'} 50%)"></i>${n}</button>`).join('')}</div></div>
+      ${THEME_SLOTS.map(([g, rows]) => `<div class="thgrp"><b>${g}</b>${rows.map(([k, l]) => row(k, l)).join('')}</div>`).join('')}
+      <div class="thgrp"><b>Key colors</b><p class="note" style="margin:0 0 8px">Used for the cover on every beat, and for waveforms when Settings → Waveform color is set to By key.</p>
+        <label class="chk" style="display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600;margin-bottom:10px"><input type="checkbox" id="thShare"${share ? ' checked' : ''} style="accent-color:var(--acc)"> A key and its relative share a color (like Am and C)</label>
+        <div class="keygrid">${CAMELOT_ORDER.flatMap(n => share ? [n + 'A'] : [n + 'A', n + 'B']).map(keyCell).join('')}</div>
+        <button class="mini" data-thkeys="1" style="margin-top:10px"${Object.keys(kc).length ? '' : ' disabled'}>Reset key colors</button></div>
+      <div class="thgrp"><b>Share a theme</b><div style="display:flex;gap:6px"><button class="mini" data-thcopy="1">${ic.down}Copy my theme code</button></div>
+        <div style="display:flex;gap:6px;margin-top:8px"><input id="thCode" placeholder="Paste a theme code" style="flex:1;min-width:0;height:32px;border:1px solid var(--rule2);border-radius:999px;padding:0 12px;background:var(--p1);color:var(--ink);font-size:12.5px"><button class="mini" data-thpaste="1">Use it</button></div></div>`;
+  };
+  modal(`<h2>Colors</h2><div class="thbody" id="thBody">${body()}</div>
+    <div class="thfoot"><button class="btn ghost" id="thReset">Reset everything</button><span style="flex:1"></span><button class="btn" id="thDone">Done</button></div>`);
+  $('modal').classList.add('side');
+  const redraw = () => { const sc = $('thBody').scrollTop; $('thBody').innerHTML = body(); $('thBody').scrollTop = sc; };
+  const apply = () => { applyTheme(); save(); };
+  $('thDone').onclick = closeModal;
+  $('thReset').onclick = () => { st.theme = { light: {}, dark: {} }; delete st.keyColors; st.accent = ACCENTS[0]; apply(); render(); redraw(); toast('Colors back to Stash pink'); };
+  let t = 0;
+  $('thBody').oninput = e => {
+    const d = e.target.dataset;
+    if (d.th) { const v = e.target.value; if (d.th === 'acc') st.accent = v; else st.theme[mode()][d.th] = v; applyTheme(); e.target.closest('.throw')?.classList.add('set'); clearTimeout(t); t = setTimeout(save, 300); return; }
+    if (d.kc) {
+      const v = e.target.value, kc = st.keyColors = st.keyColors || {}; kc[d.kc] = v;
+      if (st.keyShare !== false) kc[d.kc.replace('A', 'B')] = v;
+      clearTimeout(t); t = setTimeout(() => { save(); S.anim = false; render(); if (S.sel) drawDrawer(); }, 120);
+    }
+  };
+  $('thBody').onchange = e => { if (e.target.id === 'thShare') { st.keyShare = e.target.checked; save(); redraw(); } };
+  $('thBody').onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.thmode) { st.mode = d.thmode; apply(); redraw(); return; }
+    if (d.threset) { if (d.threset === 'acc') st.accent = ACCENTS[0]; else delete st.theme[mode()][d.threset]; apply(); redraw(); return; }
+    if (d.thpre) { const [, a, p] = THEME_PRESETS[+d.thpre]; st.accent = a; if (!p) { st.theme = { light: {}, dark: {} }; } else { st.theme = { light: {}, dark: {}, ...{ [p.mode]: { ...p[p.mode] } } }; st.mode = p.mode; } apply(); render(); redraw(); return; }
+    if (d.thkeys) { delete st.keyColors; save(); render(); if (S.sel) drawDrawer(); redraw(); return; }
+    if (d.thcopy) { const code = 'STASH1:' + btoa(unescape(encodeURIComponent(JSON.stringify({ theme: st.theme, keyColors: st.keyColors || {}, accent: st.accent, keyShare: st.keyShare !== false })))); try { await navigator.clipboard.writeText(code); toast('Theme code copied. Send it to a friend.'); } catch { $('thCode').value = code; $('thCode').select(); toast('Copy the code from the box'); } return; }
+    if (d.thpaste) {
+      const v = $('thCode').value.trim(); if (!v.startsWith('STASH1:')) return toast("That isn't a Stash theme code");
+      try { const o = JSON.parse(decodeURIComponent(escape(atob(v.slice(7))))); st.theme = { light: o.theme?.light || {}, dark: o.theme?.dark || {} }; st.keyColors = o.keyColors || {}; if (o.accent) st.accent = o.accent; st.keyShare = o.keyShare !== false; apply(); render(); redraw(); toast('Theme applied'); } catch { toast("That theme code didn't work"); }
+    }
+  };
+}
+
 // ============ patch notes: what changed in each update (newest first). Add an entry at the top for every update. ============
 const PATCH_NOTES = [
   { v: '1.5', date: 'Dec 22, 2026', title: 'The pink update', items: [
@@ -3461,6 +3556,7 @@ const PATCH_NOTES = [
     'The player stops after each beat now. Click the mode button for In order, Shuffle or Radio.',
     'Sold beats: tap Sold on any beat (or pick a few and hit Mark sold) and it lands in its own Sold beats folder in the sidebar.',
     'List view redone: cleaner rows, a play tile for every beat, and checkboxes to pick several at once.',
+    'Customize every color: backgrounds, panels, text, tags, waveforms, the player and the color of every key. Presets, and theme codes to share with friends. Settings → Customize every color.',
     'Patch notes, right here.'] },
   { v: '1.4', date: 'Dec 21, 2026', title: 'Player and release tracking', items: [
     'Next and previous buttons, N and P keys, and Shuffle and Radio modes.',
@@ -3701,6 +3797,7 @@ document.addEventListener('click', async e => {
   }
   if (d.open) return select(d.open);
   if (d.fav) { const x = S.lib.beats.find(y => y.id === d.fav); if (!x) return; x.fav = !x.fav; save(); renderNav(); if (S.view === 'fav') render(); else patchCard(x); if (S.sel === x.id) drawDrawer(); return; }
+  if (d.act === 'colors') { return themeEditor(); }
   if (d.act === 'ask') { document.body.classList.remove('menu'); return askModal(); }
   if (d.act === 'clearMatch') { S.match = null; S.anim = true; render(); return; }
   if (d.act === 'colRename' || d.act === 'colDelete') {
@@ -4159,7 +4256,7 @@ async function catchUp() {
 }
 window.__stash = S;
 // handles for automated testing
-window.__stashApi = { whatsNew, askParse, askRun, askModal, askNoticed, kitMesh, kitTitle, kitPill, kitFonts, drawIcon, kitAdd, kitPlan, kitReadme, makeZip, drawKitCover, drawKitContents, kitState, refreshDupes, snipModal, importFlow, select, uploadInfo, artModal, matchModal, settings, phoneFlow, go, syncPicks, newCollection, toast, startTour, endTour, clearPicks, closeModal, applyTheme, save, render, drawDrawer, cur, watchFlow };
+window.__stashApi = { themeEditor, cssHex, whatsNew, askParse, askRun, askModal, askNoticed, kitMesh, kitTitle, kitPill, kitFonts, drawIcon, kitAdd, kitPlan, kitReadme, makeZip, drawKitCover, drawKitContents, kitState, refreshDupes, snipModal, importFlow, select, uploadInfo, artModal, matchModal, settings, phoneFlow, go, syncPicks, newCollection, toast, startTour, endTour, clearPicks, closeModal, applyTheme, save, render, drawDrawer, cur, watchFlow };
 boot();
 }
 </script>
@@ -4175,6 +4272,8 @@ boot();
 --grad:linear-gradient(92deg,var(--acc) 0%,#ff7cc4 45%,var(--acc2) 100%);
 --disp:'Stash Wide','Archivo Black','Arial Black',sans-serif;--sans:'Montserrat','Segoe UI',sans-serif;--mono:'Montserrat','Segoe UI',sans-serif;
 --r:22px;--r2:14px;--ease:cubic-bezier(.2,.7,.2,1)}
+:root{--dot:color-mix(in srgb,var(--ink) 13%,transparent);--side:var(--p1);--cardBg:var(--p1);--bar:var(--p1);--wave:var(--ink);--waveLit:var(--acc);--sold:#1fb877}
+:root[data-mode=dark]{--wave:#ffffff}
 :root[data-mode=light]{color-scheme:light;--bg:#f6f5f9;--p1:#ffffff;--p2:#f2f0f6;--p3:#e9e6ef;--rule:#ece9f1;--rule2:#dedae6;--ink:#121016;--mut:#6c6775;--dim:#a29dab;--led:#2dc98a}
 :root[data-mode=dark]{color-scheme:dark;--bg:#0c0b0f;--p1:#16141b;--p2:#1f1c26;--p3:#2a2632;--rule:#24212b;--rule2:#363140;
 --ink:#f7f3fb;--mut:#a59fae;--dim:#6d6777;--led:#5be3a8;
@@ -4202,9 +4301,9 @@ h4{font-weight:700}
 .x:hover{box-shadow:none;color:var(--acc)}
 
 /* rail */
-#app{grid-template-columns:252px minmax(0,1fr);background:radial-gradient(color-mix(in srgb,var(--ink) 13%,transparent) 1px,transparent 1.4px) 0 0/12px 12px,var(--bg)}
+#app{grid-template-columns:252px minmax(0,1fr);background:radial-gradient(var(--dot) 1px,transparent 1.4px) 0 0/12px 12px,var(--bg)}
 #side{background:transparent;border-right:0;padding:12px 0 0 12px}
-#side>*{background:var(--p1)}
+#side>*{background:var(--side)}
 .logo{border-bottom:0;border-radius:var(--r) var(--r) 0 0;padding:20px 20px 14px;font-size:25px;letter-spacing:-.045em;text-transform:uppercase}
 .logo .wm{display:inline-block;background:var(--acc);color:var(--on);padding:5px 9px 3px;border-radius:7px;transform:rotate(-3deg);font-size:20px;position:relative;box-shadow:0 6px 14px -6px color-mix(in srgb,var(--acc) 90%,transparent)}
 .logo .wm::after{content:'';position:absolute;right:-9px;top:-9px;width:14px;height:14px;background:var(--ink);clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%)}
@@ -4256,10 +4355,10 @@ h4{font-weight:700}
 /* the crate: rounded cards with a soft panel for the wave */
 #grid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;padding:4px 22px 22px}
 #grid>.card,.stack>.card{border:0}
-.card{background:var(--p1);border-radius:var(--r);padding:12px 12px 14px;box-shadow:var(--card);outline:1px solid var(--rule);outline-offset:-1px;grid-template-rows:auto 112px auto auto 1fr;transition:transform .18s var(--ease),box-shadow .18s,outline-color .18s}
-.card:hover{background:var(--p1);transform:translateY(-3px);box-shadow:var(--lift)}
-.card.sel{background:var(--p1);box-shadow:var(--lift);outline:2px solid var(--acc)}
-.card.playing{background:var(--p1);outline:2px solid color-mix(in srgb,var(--acc) 55%,transparent)}
+.card{background:var(--cardBg);border-radius:var(--r);padding:12px 12px 14px;box-shadow:var(--card);outline:1px solid var(--rule);outline-offset:-1px;grid-template-rows:auto 112px auto auto 1fr;transition:transform .18s var(--ease),box-shadow .18s,outline-color .18s}
+.card:hover{background:var(--cardBg);transform:translateY(-3px);box-shadow:var(--lift)}
+.card.sel{background:var(--cardBg);box-shadow:var(--lift);outline:2px solid var(--acc)}
+.card.playing{background:var(--cardBg);outline:2px solid color-mix(in srgb,var(--acc) 55%,transparent)}
 .card.picked{box-shadow:var(--card);outline:2px solid var(--ink)}
 .card .ch{order:0;position:absolute;left:22px;right:22px;top:22px;z-index:3;font:700 10.5px var(--sans);letter-spacing:.08em;color:var(--mut)}
 .card .cat{background:color-mix(in srgb,var(--p1) 82%,transparent);backdrop-filter:blur(6px);padding:4px 9px;border-radius:999px}
@@ -4279,11 +4378,11 @@ h4{font-weight:700}
 .card .foot{grid-row:5}
 .wv rect{fill:url(#wgrad);fill-opacity:.62}
 :root:not(.wave-accent) .wv rect{fill:var(--kc)}
-.card .wv rect{fill:var(--ink);fill-opacity:.42}
+.card .wv rect{fill:var(--wave);fill-opacity:.42}
 :root:not(.wave-accent) .card .wv rect{fill:var(--kc);fill-opacity:.9}
-.card .wv .lit rect{fill:var(--acc);fill-opacity:1}
-:root[data-mode=dark] .card .wv .lit rect{fill:var(--acc)}
-:root[data-mode=dark] .card .wv .base rect{fill:#fff;fill-opacity:.55}
+.card .wv .lit rect{fill:var(--waveLit);fill-opacity:1}
+:root[data-mode=dark] .card .wv .lit rect{fill:var(--waveLit)}
+:root[data-mode=dark] .card .wv .base rect{fill:var(--wave);fill-opacity:.55}
 .card:hover .wv .base rect,.card.playing .wv .base rect{fill-opacity:.6}
 :root[data-mode=dark] .card:hover .wv .base rect{fill-opacity:.8}
 .wv .lit rect{fill-opacity:1}
@@ -4326,7 +4425,7 @@ h4{font-weight:700}
 #grid.list .lrow .wv>svg{position:absolute;inset:4px 0;width:100%;height:calc(100% - 8px)}
 #grid.list .lrow .wv rect{fill:url(#wgrad);fill-opacity:.5}
 :root:not(.wave-accent) #grid.list .lrow .wv rect{fill:var(--kc);fill-opacity:.6}
-#grid.list .lrow .wv .lit rect{fill:var(--acc);fill-opacity:1}
+#grid.list .lrow .wv .lit rect{fill:var(--waveLit);fill-opacity:1}
 #grid.list .lrow .plate{grid-area:pl;margin:0;gap:5px;grid-template-columns:1fr 1.15fr 1fr}
 #grid.list .lrow .plate>div,#grid.list .lrow .plate>div:first-child{padding:5px 9px 4px;border-radius:10px}
 #grid.list .lrow .plate b{font-size:13.5px}
@@ -4361,9 +4460,9 @@ h4{font-weight:700}
 .dh input.nm{font-size:26px;text-transform:uppercase;letter-spacing:-.035em}
 .dwave{height:116px;border-radius:var(--r2);overflow:hidden;position:relative}
 .dwave>svg{inset:14px 74px 14px 16px!important;width:calc(100% - 90px)!important;height:calc(100% - 28px)!important}
-.dwave rect{fill:var(--ink);fill-opacity:.45}
-.dwave .lit rect{fill:var(--acc);fill-opacity:1}
-:root[data-mode=dark] .dwave .base rect{fill:#fff;fill-opacity:.6}
+.dwave rect{fill:var(--wave);fill-opacity:.45}
+.dwave .lit rect{fill:var(--waveLit);fill-opacity:1}
+:root[data-mode=dark] .dwave .base rect{fill:var(--wave);fill-opacity:.6}
 .dwave .pb{left:auto;right:12px;bottom:auto;top:50%;margin-top:-25px;transform:none}
 .dstats{border:0;gap:6px}
 .stat,.stat:first-child{border:0;background:var(--p2);border-radius:var(--r2);padding:9px 12px 8px}
@@ -4385,7 +4484,7 @@ h4{font-weight:700}
 .dfoot .btn{height:38px;padding:0 15px;font-size:13px}
 
 /* transport: a floating pill */
-#player{margin:0 12px 12px;border-radius:999px;border-top:0;background:var(--p1);box-shadow:var(--lift);height:68px;padding:0 22px 0 8px;grid-column:1/3}
+#player{margin:0 12px 12px;border-radius:999px;border-top:0;background:var(--bar);box-shadow:var(--lift);height:68px;padding:0 22px 0 8px;grid-column:1/3}
 #player .pp{width:52px;height:52px;border-radius:999px;background:var(--acc);color:var(--on);box-shadow:0 10px 22px -10px color-mix(in srgb,var(--acc) 85%,transparent)}
 #player .pp:disabled{background:var(--p2);color:var(--dim);box-shadow:none}
 .pinfo b{font-size:14px;text-transform:uppercase;letter-spacing:-.03em}
@@ -4456,7 +4555,7 @@ body::after{border-radius:28px;border-color:var(--acc);text-transform:uppercase}
 @media(max-width:760px){
 #app{grid-template-columns:1fr}
 #main{padding:8px 8px 0}
-#side{padding:0;background:var(--p1)}#side>*{background:transparent}
+#side{padding:0;background:var(--side)}#side>*{background:transparent}
 #bar{padding:14px 14px 12px;border-radius:var(--r) var(--r) 0 0}
 #grid{padding:2px 10px 14px;gap:10px}
 #scroll{margin-bottom:8px}
@@ -4605,8 +4704,30 @@ span.kpl.ft{width:38px;font-size:8.5px;padding:0;background:var(--p2)}
 .pn li::marker{color:var(--acc)}
 .pndot{width:8px;height:8px;border-radius:999px;background:var(--acc);margin-left:auto;box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 25%,transparent)}
 .pndot[hidden]{display:none}
-.soldtag{font:800 9.5px var(--sans);letter-spacing:.1em;color:#fff;background:#1fb877;border-radius:999px;padding:4px 8px}
-#grid.list .lrow .lpost.sold{color:#fff;background:#1fb877;border-radius:999px;padding:2px 7px}
+.soldtag{font:800 9.5px var(--sans);letter-spacing:.1em;color:#fff;background:var(--sold);border-radius:999px;padding:4px 8px}
+#grid.list .lrow .lpost.sold{color:#fff;background:var(--sold);border-radius:999px;padding:2px 7px}
+
+/* color editor: docked on the right, the app stays visible and changes live */
+#modal.side{background:transparent;backdrop-filter:none;place-items:stretch end;padding:12px}
+#modal.side .mbox{width:min(440px,100%);max-height:none;height:calc(100vh - 24px);display:flex;flex-direction:column;padding:22px 22px 16px;box-shadow:-20px 0 60px -20px rgba(20,10,30,.45)}
+.thbody{flex:1;overflow:auto;margin:10px -6px 0;padding:0 6px}
+.thgrp{background:var(--p2);border-radius:var(--r2);padding:10px 12px;margin-bottom:10px}
+.thgrp>b{display:block;font:800 10px var(--sans);letter-spacing:.13em;text-transform:uppercase;color:var(--dim);margin:2px 0 8px}
+.throw{display:flex;align-items:center;gap:10px;padding:4px 0}
+.throw span{flex:1;font-size:13.5px;font-weight:600}
+.throw input[type=color]{width:44px;height:28px;border:1px solid var(--rule2);border-radius:8px;padding:1px 3px;background:var(--p1);cursor:pointer}
+.throw .rs{font:700 10.5px var(--sans);color:var(--acc);visibility:hidden}
+.throw.set .rs{visibility:visible}
+.thpre{display:flex;flex-wrap:wrap;gap:6px}
+.thpre button{display:flex;align-items:center;gap:7px;height:32px;padding:0 12px 0 6px;border-radius:999px;background:var(--p1);font-weight:700;font-size:12.5px;box-shadow:inset 0 0 0 1px var(--rule2)}
+.thpre button i{width:20px;height:20px;border-radius:999px;display:block}
+.thpre button:hover{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.keygrid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.keyc{display:grid;justify-items:center;gap:2px;font:700 10px var(--sans);color:var(--mut)}
+.keyc input[type=color]{width:100%;height:28px;border:1px solid var(--rule2);border-radius:8px;padding:1px 2px;background:var(--p1);cursor:pointer}
+.keyc b{font-size:11px;color:var(--ink)}
+.thfoot{display:flex;gap:8px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--rule);margin-top:8px}
+.thfoot .btn{height:36px;padding:0 14px;font-size:13px}
 </style>
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
