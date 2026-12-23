@@ -1992,10 +1992,11 @@ function touched(b) { save(); patchCard(b); renderNav(); }
 
 // ============ player ============
 const A = $('audio'), P = { id: null, url: null, file: null };
-async function play(id, fileIdx, auto) {
+async function play(id, fileIdx, auto, ctx) {
   const b = S.lib.beats.find(x => x.id === id); if (!b) return;
   if (P.id === id && fileIdx == null && P.url && !auto) { A.paused ? A.play().catch(() => {}) : A.pause(); return; }
-  if (!auto) { P.ctx = S.view === 'dupes' && S.dupes ? S.dupes.flatMap(g => g.ids) : visible().map(x => x.id); if (!P.ctx.includes(id)) P.ctx.unshift(id); }
+  if (!auto && ctx) { P.ctx = ctx.slice(); if (!P.ctx.includes(id)) P.ctx.unshift(id); }
+  else if (!auto) { P.ctx = S.view === 'dupes' && S.dupes ? S.dupes.flatMap(g => g.ids) : visible().map(x => x.id); if (!P.ctx.includes(id)) P.ctx.unshift(id); }
   if (P.id && P.id !== id && !auto) (P.hist = P.hist || []).push(P.id);
   if (S.demo) { installNudge(); return; }
   let f = fileIdx != null ? b.files[fileIdx] : null, bytes;
@@ -2026,11 +2027,11 @@ function syncPlayer() {
 }
 A.addEventListener('play', syncPlayer); A.addEventListener('pause', syncPlayer); A.addEventListener('ended', () => { syncPlayer(); if (P.file?.kind === 'audio' && !P.single) nextBeat(true); });
 // ---- what plays next: in order through the list you started from, shuffled, or radio (beats that mix well) ----
-const MODES = { order: 'In order', shuffle: 'Shuffle', radio: 'Radio', one: 'Stop after' };
-function modeLabel() { const m = S.lib?.settings.playMode || 'order'; $('pMode').textContent = MODES[m]; $('pMode').className = 'pmode' + (m === 'radio' ? ' radio' : ''); $('pMode').setAttribute('aria-label', 'Next up: ' + MODES[m]); }
-$('pMode').onclick = () => { const k = Object.keys(MODES), m = S.lib.settings.playMode || 'order'; S.lib.settings.playMode = k[(k.indexOf(m) + 1) % k.length]; save(); modeLabel(); toast({ order: 'Plays the next beat in the list', shuffle: 'Plays the list in random order', radio: 'Radio: keeps going with beats that mix well with the last one', one: 'Stops after each beat' }[S.lib.settings.playMode]); };
+const MODES = { one: 'Stop after', order: 'In order', shuffle: 'Shuffle', radio: 'Radio' };
+function modeLabel() { const m = S.lib?.settings.playMode || 'one'; $('pMode').textContent = MODES[m]; $('pMode').className = 'pmode' + (m === 'radio' ? ' radio' : ''); $('pMode').setAttribute('aria-label', 'Next up: ' + MODES[m]); }
+$('pMode').onclick = () => { const k = Object.keys(MODES), m = S.lib.settings.playMode || 'one'; S.lib.settings.playMode = k[(k.indexOf(m) + 1) % k.length]; save(); modeLabel(); toast({ order: 'Plays the next beat in the list', shuffle: 'Plays the list in random order', radio: 'Radio: keeps going with beats that mix well with the last one', one: 'Stops after each beat' }[S.lib.settings.playMode]); };
 async function nextBeat(auto) {
-  const m = S.lib.settings.playMode || 'order';
+  const m = S.lib.settings.playMode || 'one';
   if (auto && m === 'one') return;
   const ok = id => { const b = S.lib.beats.find(x => x.id === id); return b && b.files.some(f => f.kind === 'audio') && b.status !== 'error'; };
   let list = (P.ctx || visible().map(x => x.id)).filter(ok), nid = null;
@@ -3584,7 +3585,7 @@ function askModal(q0 = '') {
     const x = e.target.closest('[data-askq],[data-askgo],[data-mplay],[data-mopen]'); if (!x) return;
     if (x.dataset.askq != null) { $('askQ').value = x.dataset.askq; draw(); $('askQ').focus(); return; }
     if (x.dataset.askgo) { closeModal(); go(x.dataset.askgo); return; }
-    if (x.dataset.mplay) { play(x.dataset.mplay); setTimeout(draw, 120); return; }
+    if (x.dataset.mplay) { play(x.dataset.mplay, null, false, (last?.list || []).map(b => b.id)); setTimeout(draw, 120); return; }
     if (x.dataset.mopen) { closeModal(); select(x.dataset.mopen); }
   };
   $('askLib').onclick = () => {
