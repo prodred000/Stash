@@ -278,8 +278,8 @@ html,body{overflow-x:hidden}
 .dh .top{display:flex;align-items:center;gap:10px;font:500 12px var(--mono);color:var(--dim)}
 .x{width:32px;height:32px;border-radius:3px;display:grid;place-items:center;color:var(--mut);box-shadow:inset 0 0 0 1px var(--rule2)}
 .x:hover{color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
-.dh input.nm{display:block;width:100%;margin-top:8px;font-family:var(--disp);font-size:28px;letter-spacing:-.02em;background:transparent;border:0;border-bottom:1px solid transparent;padding:2px 0 4px;color:var(--ink);outline:0}
-.dh input.nm:hover{border-color:var(--rule2)}.dh input.nm:focus{border-color:var(--acc)}
+.dh .nm{resize:none;overflow:hidden;line-height:1.08;word-break:break-word;display:block;width:100%;margin-top:8px;font-family:var(--disp);font-size:28px;letter-spacing:-.02em;background:transparent;border:0;border-bottom:1px solid transparent;padding:2px 0 4px;color:var(--ink);outline:0}
+.dh .nm:hover{border-color:var(--rule2)}.dh .nm:focus{border-color:var(--acc)}
 .dwave{height:104px;margin:16px 0 4px;cursor:pointer}
 .dwave .pb{opacity:1;width:50px;height:50px;margin-top:-25px}
 .dwave .pb svg{width:19px;height:19px}
@@ -374,8 +374,8 @@ html,body{overflow-x:hidden}
 .sw button{width:34px;height:34px;border-radius:2px}
 .sw button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
 .sw input[type=color]{width:34px;height:34px;border:1px solid var(--rule2);border-radius:2px;background:none;padding:2px;cursor:pointer}
-.seg{display:inline-flex;border:1px solid var(--rule2);border-radius:3px;overflow:hidden}
-.seg button{padding:0 14px;height:34px;font-weight:600;font-size:13.5px;color:var(--mut)}
+.seg{display:inline-flex;border:1px solid var(--rule2);border-radius:3px;overflow:hidden;max-width:100%;flex-wrap:wrap}
+.seg button{padding:0 14px;height:34px;font-weight:600;font-size:13.5px;color:var(--mut);white-space:nowrap}
 .seg button+button{border-left:1px solid var(--rule2)}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .wlist{margin:10px 0}
@@ -1974,7 +1974,7 @@ function drawDrawer() {
   d.innerHTML = `
     <div class="dh${h == null ? ' none' : ''}" style="--h:${h ?? 0};${keyCustom(b.key) ? `--kc:${keyCustom(b.key)};` : ''}--v:${[...String(b.id)].reduce((a, c) => a * 31 + c.charCodeAt(0) & 1023, 7) % 50 - 25};--beat:${b.bpm ? (60 / b.bpm).toFixed(3) : 0.5}s">
       <div class="top"><span>${catNo(b)}</span>${b.key ? `<span class="cam">${camelot(b.key)}</span>` : ''}<span>${esc(b.files.map(kindLabel).filter((v, i, a) => a.indexOf(v) === i).join(' + '))}</span><button class="fav dfav${b.fav ? ' on' : ''}" data-fav="${b.id}" aria-pressed="${!!b.fav}" aria-label="Favorite" style="margin-left:auto;opacity:1;width:32px;height:32px">${b.fav ? ic.heart : ic.hearto}</button><button class="x" id="dClose" aria-label="Close" style="margin-left:6px">${ic.x}</button></div>
-      <input class="nm" id="dName" value="${esc(b.name)}" aria-label="Beat name">
+      <textarea class="nm" id="dName" rows="1" spellcheck="false" aria-label="Beat name">${esc(b.name)}</textarea>
       <div class="dacts"><button class="mini" data-act="upload">${ic.up}Upload info</button><button class="mini" data-act="art">${ic.art}Artwork</button><button class="mini" data-act="snip"${b.files.some(f => f.kind === 'audio') ? '' : ' disabled'}>${ic.cut}Snippet</button><button class="mini" data-act="similar"${b.feats ? '' : ' disabled'}>${ic.match}Find similar</button></div>
       <div class="wv dwave" id="dWave" style="--p:${prog}">${waveSVG(b.peaks, 96)}${b.files.some(f => f.kind === 'audio') ? `<button class="pb${playing ? ' on' : ''}" data-play="${b.id}" aria-label="Play ${esc(b.name)}">${pbInner()}</button>` : ''}</div>
       <div class="dstats">
@@ -1988,7 +1988,7 @@ function drawDrawer() {
       <div class="sec"><h4>Sound tags</h4>
         <div class="etags">${b.tags.map((t, i) => `<span class="${tapeCls(t)}${S.justTagged === t.t ? ' new' : ''}" title="${esc(t.why || 'Added by you')}">${esc(t.t)}<button data-rmtag="${i}" aria-label="Remove ${esc(t.t)}">${ic.x}</button></span>`).join('')}
           <input class="addtag" id="dTag" placeholder="Add a tag" list="tagList" aria-label="Add a tag"><datalist id="tagList">${allTags.map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
-        <div class="legend"><span class="tape auto">abc</span>Heard in the audio <span class="tape learned">abc</span>Like your other beats <span class="tape">abc</span>Yours</div>
+        <div class="legend"><span><span class="tape auto">heard</span>Stash heard it in the audio</span><span><span class="tape learned">learned</span>From how you tag similar beats</span><span><span class="tape">yours</span>You added or kept it</span></div>
         ${b.tags.some(t => t.src !== 'you' && !t.kept) ? `<div style="margin-top:12px"><button class="btn ghost" style="height:32px;font-size:13px" id="dKeep">Keep these tags</button></div>` : ''}
       </div>
       <div class="sec"><h4>Posted</h4><div class="cols">${[['youtube', 'YouTube'], ['beatstars', 'BeatStars'], ['sold', 'Sold'], ['placed', 'Placement']].map(([k, l]) => `<button data-post="${k}" aria-pressed="${(b.posted || []).includes(k)}">${l}</button>`).join('')}</div></div>
@@ -2006,6 +2006,7 @@ function drawDrawer() {
     </div>`;
   if (S.drawnFor !== b.id || !d.classList.contains('open')) { d.classList.add('fresh'); clearTimeout(S.freshT); S.freshT = setTimeout(() => d.classList.remove('fresh'), 700); }
   S.drawnFor = b.id; d.classList.add('open');
+  fitDName(); requestAnimationFrame(fitDName); setTimeout(fitDName, 350);
 }
 function select(id) { S.sel = id; drawDrawer(); document.querySelectorAll('.card.sel').forEach(e => e.classList.remove('sel')); document.querySelector(`.card[data-id="${id}"]`)?.classList.add('sel'); }
 const cur = () => S.lib.beats.find(x => x.id === S.sel);
@@ -3545,7 +3546,13 @@ function themeEditor() {
 
 // ============ patch notes: what changed in each update (newest first). Add an entry at the top for every update. ============
 const PATCH_NOTES = [
+  { v: '1.9', date: 'Dec 24, 2026', title: 'Tidy-up', items: [
+    'Long beat names in the details panel wrap onto a second line instead of getting cut off. Press Enter to finish renaming.',
+    'On phones, the Snippet buttons keep their words on one line instead of squishing into two.',
+    'Went through every page and dialog in light mode, dark mode, phone and tablet size, checking for errors, things sticking out, cut-off labels and unlabeled buttons.',
+  ] },
   { v: '1.8', date: 'Dec 24, 2026', title: 'Cleaner', items: [
+    'The tag key in a beat\'s details now says what each tag style means instead of showing "abc", and tags Stash heard in the audio have a dashed outline so they stand apart from yours.',
     'Same pink look, less noise: flat solid accent instead of pink-to-purple gradients, no frosted-glass blur, no sparkle icons.',
     'Beat covers are flat key colors with the dot texture now, instead of soft glowing blobs.',
     'Thin borders instead of drop shadows, one consistent set of corners, and buttons that are rounded squares instead of pills.',
@@ -3882,7 +3889,10 @@ async function retag(b) {
   const F = Object.assign({}, b.feats, { bpm: b.bpm || b.feats.bpm, minor: b.key?.minor ? 1 : 0 });
   try { const r = await ask({ op: 'retag', feats: F, others: teach(b.id) }); mergeTags(b, r.auto, r.learned); b.tagVer = TAGVER; touched(b); if (S.sel === b.id) drawDrawer(); } catch {}
 }
-document.addEventListener('input', e => { if (e.target.id === 'dNote') { const b = cur(); if (b) { b.note = e.target.value; save(); } } });
+function fitDName() { const t = $('dName'); if (!t) return; t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
+document.addEventListener('keydown', e => { if (e.target.id === 'dName' && e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+window.addEventListener('resize', () => fitDName());
+document.addEventListener('input', e => { if (e.target.id === 'dName') { e.target.value = e.target.value.replace(/\n/g, ' '); fitDName(); } if (e.target.id === 'dNote') { const b = cur(); if (b) { b.note = e.target.value; save(); } } });
 document.addEventListener('change', e => {
   const b = cur(); if (!b) return;
   if (e.target.id === 'dName') { b.name = e.target.value.trim() || b.name; touched(b); }
@@ -4472,7 +4482,7 @@ h4{font-weight:700}
 #drawer.open{box-shadow:-30px 0 60px -30px rgba(40,10,60,.35)}
 .dh{border-bottom:0;padding:18px 22px 6px}
 .dh .top{font:700 11px var(--sans);letter-spacing:.08em}
-.dh input.nm{font-size:26px;text-transform:uppercase;letter-spacing:-.035em}
+.dh .nm{font-size:26px;text-transform:uppercase;letter-spacing:-.035em}
 .dwave{height:116px;border-radius:var(--r2);overflow:hidden;position:relative}
 .dwave>svg{inset:14px 74px 14px 16px!important;width:calc(100% - 90px)!important;height:calc(100% - 28px)!important}
 .dwave rect{fill:var(--wave);fill-opacity:.45}
@@ -4808,6 +4818,12 @@ span.kpl.ft{width:38px;font-size:8.5px;padding:0;background:var(--p2)}
 #drawer{transition:transform .16s cubic-bezier(.3,0,.2,1),visibility .16s}
 .nav,.tape,.mini,.ctl,.search{transition:background-color var(--t),color var(--t),border-color var(--t)}
 .pb,.dwave .pb,#grid.list .lrow .lcov .pb{border-radius:var(--rb)}
+/* tag styles: dashed = Stash heard it, solid fill = learned, tinted = yours */
+.tape.auto{box-shadow:none;border:1px dashed var(--chipLine);padding:5px 8px 4px}
+.legend{display:grid;gap:6px;margin-top:10px;font-size:12.5px;color:var(--mut)}
+.legend>span{display:flex;align-items:center;gap:8px}
+.legend .tape{min-width:64px;justify-content:center;text-align:center}
+@media(max-width:480px){.artbar .seg button{padding:0 10px;font-size:12.5px}}
 </style>
 <script>if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
